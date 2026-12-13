@@ -1,7 +1,14 @@
 // Мелдештин башкы админин түзөт же сырсөзүн жаңылайт.
 // Колдонуу (server/ папкасынан):
 //   node scripts/meldesh-admin.js <логин> <сырсөз> "Аты Жөнү"
-require('dotenv').config();
+// .env ушул папкада, server/ ичинде же долбоордун тамырында болушу мүмкүн (Hetzner'да — тамырда)
+const path = require('path');
+const dotenv = require('dotenv');
+for (const p of ['.env', path.join(__dirname, '../.env'), path.join(__dirname, '../../.env')]) dotenv.config({ path: p, quiet: true });
+if (!process.env.MONGO_URI) {
+  console.log('MONGO_URI табылган жок: .env файлын текшериңиз');
+  process.exit(1);
+}
 require('../src/config/db'); // DNS_SERVERS (.env) — Windows'тагы querySrv катасы үчүн
 const mongoose = require('mongoose');
 const { Admin } = require('../src/meldesh/models');
