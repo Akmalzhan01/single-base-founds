@@ -2,6 +2,7 @@
 // Колдонуу (server/ папкасынан):
 //   node scripts/meldesh-admin.js <логин> <сырсөз> "Аты Жөнү"
 require('dotenv').config();
+require('../src/config/db'); // DNS_SERVERS (.env) — Windows'тагы querySrv катасы үчүн
 const mongoose = require('mongoose');
 const { Admin } = require('../src/meldesh/models');
 
