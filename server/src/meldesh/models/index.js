@@ -6,11 +6,10 @@ const bcrypt = require('bcryptjs');
 const { Schema } = mongoose;
 const { ObjectId } = Schema.Types;
 
-// Үч тилдүү текст: кыргызча милдеттүү, орусча/англисче бош болсо кыргызчасы көрсөтүлөт
+// Эки тилдүү текст: кыргызча милдеттүү, өзбекчеси (кирилл) бош болсо кыргызчасы көрсөтүлөт
 const i18n = (required = false) => ({
   ky: { type: String, trim: true, default: '', required, maxlength: 20000 },
-  ru: { type: String, trim: true, default: '', maxlength: 20000 },
-  en: { type: String, trim: true, default: '', maxlength: 20000 },
+  uz: { type: String, trim: true, default: '', maxlength: 20000 },
 });
 
 const withPassword = (schema) => {

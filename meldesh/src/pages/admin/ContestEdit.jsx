@@ -7,7 +7,7 @@ import { fmtClock, fmtDate, fmtPhone, fmtShort } from '../../lib/format';
 import { ErrorBox, Field, FormError, Loading, Pill, Spinner } from '../../components/ui';
 import { GradeFilter, I18nField, ImageInput, PHASE, PageHead, Toggle, errMsg } from './adminUi';
 
-const EMPTY = { title: { ky: '', ru: '', en: '' }, description: { ky: '', ru: '', en: '' }, image: '', status: 'draft', registrationOpen: true, groupByGrade: true, certificates: true };
+const EMPTY = { title: { ky: '', uz: '' }, description: { ky: '', uz: '' }, image: '', status: 'draft', registrationOpen: true, groupByGrade: true, certificates: true };
 
 function ContestForm({ initial, onSaved, isNew }) {
   const [form, setForm] = useState(initial);

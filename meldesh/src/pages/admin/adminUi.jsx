@@ -18,9 +18,9 @@ export function PageHead({ title, back, backLabel, children }) {
   );
 }
 
-const LANG_TABS = [['ky', 'Кыргызча'], ['ru', 'Орусча'], ['en', 'Англисче']];
+const LANG_TABS = [['ky', 'Кыргызча'], ['uz', 'Өзбекче']];
 
-// Үч тилдүү талаа: кыргызча милдеттүү, калгандары бош болсо кыргызчасы көрсөтүлөт
+// Эки тилдүү талаа: кыргызча милдеттүү, өзбекчеси бош болсо кыргызчасы көрсөтүлөт
 export function I18nField({ label, value, onChange, multiline, required }) {
   const [tab, setTab] = useState('ky');
   const Comp = multiline ? 'textarea' : 'input';

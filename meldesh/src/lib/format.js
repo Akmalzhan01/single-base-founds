@@ -1,25 +1,21 @@
-const LOCALES = { ru: 'ru-RU', en: 'en-GB' };
-
-// Браузерлердин көбүндө кыргызча (ky) күн форматы жок — ошондуктан кол менен: "13-декабрь, 10:00"
-const KY_MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+// Браузерлерде кыргызча жана өзбекче (кирилл) ай аттары ишенимсиз — ошондуктан кол менен:
+// ky: "13-декабрь, 10:00", "2026-ж. 13-декабрь";  uz: "13 декабрь, 10:00", "2026 йил 13 декабрь"
+const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
 const pad = (n) => String(n).padStart(2, '0');
-const kyDate = (x, { year, time }) => {
-  let s = `${x.getDate()}-${KY_MONTHS[x.getMonth()]}`;
-  if (year) s = `${x.getFullYear()}-ж. ${s}`;
+
+const make = ({ year, time }) => (d, lang = 'ky') => {
+  if (!d) return '';
+  const x = new Date(d);
+  const uz = lang === 'uz';
+  let s = uz ? `${x.getDate()} ${MONTHS[x.getMonth()]}` : `${x.getDate()}-${MONTHS[x.getMonth()]}`;
+  if (year) s = uz ? `${x.getFullYear()} йил ${s}` : `${x.getFullYear()}-ж. ${s}`;
   if (time) s += `, ${pad(x.getHours())}:${pad(x.getMinutes())}`;
   return s;
 };
 
-const make = (opts, kyOpts) => (d, lang = 'ky') => {
-  if (!d) return '';
-  const x = new Date(d);
-  if (!LOCALES[lang]) return kyDate(x, kyOpts);
-  return new Intl.DateTimeFormat(LOCALES[lang], opts).format(x);
-};
-
-export const fmtDateTime = make({ day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }, { time: true });
-export const fmtDate = make({ day: 'numeric', month: 'long', year: 'numeric' }, { year: true });
-export const fmtShort = make({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }, { time: true });
+export const fmtDateTime = make({ time: true });
+export const fmtDate = make({ year: true });
+export const fmtShort = make({ time: true });
 
 // 754000 → "12:34"; саат болсо "1:02:34"
 export const fmtClock = (ms) => {

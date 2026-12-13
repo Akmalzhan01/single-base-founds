@@ -20,13 +20,8 @@ const C = {
 const KY_MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
 const fmtDate = (d, lang) => {
   const x = new Date(d);
-  if (lang === 'ky') return `${x.getFullYear()}-ж. ${x.getDate()}-${KY_MONTHS[x.getMonth()]}`;
-  return new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(x);
-};
-const ordinal = (n) => {
-  const s = ['th', 'st', 'nd', 'rd'];
-  const v = n % 100;
-  return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
+  if (lang === 'uz') return `${x.getFullYear()} йил ${x.getDate()} ${KY_MONTHS[x.getMonth()]}`;
+  return `${x.getFullYear()}-ж. ${x.getDate()}-${KY_MONTHS[x.getMonth()]}`;
 };
 
 const T = {
@@ -43,31 +38,18 @@ const T = {
     contestCert: ({ contest, score, max }) => `«${contest}» мелдешине катышып, ${max} упайдан ${score} упай топтогону үчүн`,
     org: 'Караван Ихлас кайрымдуулук фонду',
   },
-  ru: {
+  uz: {
     diploma: 'ДИПЛОМ',
     cert: 'СЕРТИФИКАТ',
-    awarded: 'вручается',
-    grade: (g) => `${g} класс`,
-    place: 'место',
-    scope: (g) => (g ? ` среди учеников ${g} класса` : ''),
-    stageWin: ({ contest, stage, rank, g }) => `за ${rank} место${T.ru.scope(g)} на этапе «${stage}» конкурса «${contest}»`,
-    stageCert: ({ contest, stage, score, max }) => `за участие в этапе «${stage}» конкурса «${contest}»: ${score} из ${max} баллов`,
-    contestWin: ({ contest, rank, g }) => `за ${rank} место${T.ru.scope(g)} в конкурсе «${contest}»`,
-    contestCert: ({ contest, score, max }) => `за участие в конкурсе «${contest}»: ${score} из ${max} баллов`,
-    org: 'Благотворительный фонд «Караван Ихлас»',
-  },
-  en: {
-    diploma: 'DIPLOMA',
-    cert: 'CERTIFICATE',
-    awarded: 'is awarded to',
-    grade: (g) => `Grade ${g}`,
-    place: 'place',
-    scope: (g) => (g ? ` among grade ${g} students` : ''),
-    stageWin: ({ contest, stage, rank, g }) => `for ${ordinal(rank)} place${T.en.scope(g)} in the “${stage}” stage of “${contest}”`,
-    stageCert: ({ contest, stage, score, max }) => `for taking part in the “${stage}” stage of “${contest}”, scoring ${score} out of ${max}`,
-    contestWin: ({ contest, rank, g }) => `for ${ordinal(rank)} place${T.en.scope(g)} in “${contest}”`,
-    contestCert: ({ contest, score, max }) => `for taking part in “${contest}”, scoring ${score} out of ${max}`,
-    org: 'Karavan Ihlas charity foundation',
+    awarded: 'тақдирланади',
+    grade: (g) => `${g}-синф ўқувчиси`,
+    place: 'ўрин',
+    scope: (g) => (g ? ` ${g}-синфлар орасида` : ''),
+    stageWin: ({ contest, stage, rank, g }) => `«${contest}» танловининг «${stage}» босқичида${T.uz.scope(g)} ${rank}-ўринни эгаллагани учун`,
+    stageCert: ({ contest, stage, score, max }) => `«${contest}» танловининг «${stage}» босқичида қатнашиб, ${max} баллдан ${score} балл тўплагани учун`,
+    contestWin: ({ contest, rank, g }) => `«${contest}» танловида${T.uz.scope(g)} ${rank}-ўринни эгаллагани учун`,
+    contestCert: ({ contest, score, max }) => `«${contest}» танловида қатнашиб, ${max} баллдан ${score} балл тўплагани учун`,
+    org: '«Караван Ихлас» хайрия жамғармаси',
   },
 };
 
@@ -120,7 +102,7 @@ function medal(doc, cx, cy, rank, placeWord) {
 
 /**
  * @param {object} o
- * @param {'ky'|'ru'|'en'} o.lang
+ * @param {'ky'|'uz'} o.lang
  * @param {string} o.name        — катышуучунун толук аты
  * @param {number|null} o.grade  — классы
  * @param {string} o.contest     — мелдештин аталышы

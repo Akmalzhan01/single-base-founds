@@ -39,7 +39,7 @@ export function QuestionImage({ src }) {
   );
 }
 
-const LETTERS = { ky: 'АБВГДЕЖЗИК', ru: 'АБВГДЕЖЗИК', en: 'ABCDEFGHIJ' };
+const LETTERS = { ky: 'АБВГДЕЖЗИК', uz: 'АБВГДЕЖЗИК' };
 
 function Shell({ children }) {
   return <div className="min-h-dvh bg-wool">{children}</div>;

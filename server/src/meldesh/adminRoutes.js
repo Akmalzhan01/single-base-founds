@@ -15,7 +15,7 @@ const adminView = (a) => ({ _id: a._id, name: a.name, login: a.login, role: a.ro
 const str = (v, max = 20000) => String(v ?? '').trim().slice(0, max);
 // Сүрөт — http(s) шилтемеси гана (Cloudinary же башка сайт), калганы бош
 const imageUrl = (v) => { const u = str(v, 1000); return /^https?:\/\/[^\s"'<>]+$/i.test(u) ? u : ''; };
-const i18nIn = (v) => ({ ky: str(v?.ky), ru: str(v?.ru), en: str(v?.en) });
+const i18nIn = (v) => ({ ky: str(v?.ky), uz: str(v?.uz) });
 const byId = async (Model, id, select) => {
   if (!mongoose.isValidObjectId(id)) throw new AppError('Табылган жок', 404);
   const doc = await Model.findById(id).select(select || '');

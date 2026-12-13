@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { LangProvider } from './lib/i18n';
 import { AuthProvider } from './lib/auth';
 import Layout from './components/Layout';
@@ -15,7 +15,13 @@ import NotFound from './pages/NotFound';
 
 const AdminApp = lazy(() => import('./pages/admin/AdminApp'));
 
-const PREFIXES = ['', '/ru', '/en'];
+const PREFIXES = ['', '/uz'];
+
+// Мурунку орусча/англисче даректер (/ru/..., /en/...) — кыргызча ошол эле бетке
+function OldLang() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={(pathname.replace(/^\/(ru|en)/, '') || '/') + search} replace />;
+}
 
 function Site() {
   return (
@@ -36,6 +42,8 @@ function Site() {
           ))}
           {/* Тест — өзүнчө толук экран, менюсуз */}
           {PREFIXES.map((p) => <Route key={`s${p}`} path={`${p}/stage/:id`} element={<Stage />} />)}
+          <Route path="/ru/*" element={<OldLang />} />
+          <Route path="/en/*" element={<OldLang />} />
         </Routes>
       </AuthProvider>
     </LangProvider>

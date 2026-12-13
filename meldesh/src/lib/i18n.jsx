@@ -2,12 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo } from 'reac
 import { useLocation, useNavigate } from 'react-router-dom';
 import { DICT } from './dict';
 
-// Тил даректен аныкталат: / — кыргызча, /ru/... — орусча, /en/... — англисче (визитка сайттагыдай)
-export const LANGS = ['ky', 'ru', 'en'];
-export const LANG_NAMES = { ky: 'Кыр', ru: 'Рус', en: 'Eng' };
+// Тил даректен аныкталат: / — кыргызча, /uz/... — өзбекче (кирилл)
+export const LANGS = ['ky', 'uz'];
+export const LANG_NAMES = { ky: 'Кыр', uz: 'Ўзб' };
 
 export const splitLang = (pathname) => {
-  const m = pathname.match(/^\/(ru|en)(?=\/|$)/);
+  const m = pathname.match(/^\/(uz)(?=\/|$)/);
   return { lang: m ? m[1] : 'ky', rest: (m ? pathname.slice(m[0].length) : pathname) || '/' };
 };
 
@@ -29,7 +29,7 @@ export function LangProvider({ children }) {
     return s;
   }, [lang]);
 
-  // Ички шилтеме: to('/cabinet') → '/ru/cabinet'
+  // Ички шилтеме: to('/cabinet') → '/uz/cabinet'
   const to = useCallback((path) => (lang === 'ky' ? path : `/${lang}${path === '/' ? '' : path}`), [lang]);
 
   const errText = useCallback((err) => {

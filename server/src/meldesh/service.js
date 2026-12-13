@@ -2,7 +2,7 @@
 const mongoose = require('mongoose');
 const { Contest, Stage, Entry, Attempt } = require('./models');
 
-const LANGS = ['ky', 'ru', 'en'];
+const LANGS = ['ky', 'uz'];
 const GRACE_MS = 10 * 1000; // тармак кечиккенде акыркы жоопту кабыл алуу үчүн
 
 const pick = (obj, lang) => {
