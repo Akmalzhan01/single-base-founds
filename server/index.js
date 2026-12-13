@@ -27,6 +27,11 @@ app.use(cookieParser());
 // Визитка сайт (karavan-ihlas.com) — домен боюнча ажыратылат, site/ папкасынан
 app.use(require('./src/routes/siteHost'));
 
+// Мелдеш (meldesh.karavan-ihlas.com) — онлайн тест-мелдештер, meldesh/ папкасынан
+const meldesh = require('./src/meldesh');
+app.use(meldesh.hostRouter);
+app.use('/api/meldesh', meldesh.api);
+
 // Routes
 app.use('/api/auth', require('./src/routes/authRoutes'));
 app.use('/api/beneficiaries', require('./src/routes/beneficiaryRoutes'));

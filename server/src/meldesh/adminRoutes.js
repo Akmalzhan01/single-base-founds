@@ -1,0 +1,425 @@
+// Мелдештин админ API'си: /api/meldesh/admin/...
+const express = require('express');
+const mongoose = require('mongoose');
+const catchAsync = require('../utils/catchAsync');
+const AppError = require('../utils/appError');
+const { Participant, Admin, Contest, Stage, Entry, Attempt } = require('./models');
+const auth = require('./auth');
+const svc = require('./service');
+
+const router = express.Router();
+const loginLimiter = auth.createLimiter({ max: 6, windowMs: 15 * 60 * 1000 });
+
+const adminView = (a) => ({ _id: a._id, name: a.name, login: a.login, role: a.role, isActive: a.isActive, createdAt: a.createdAt });
+const str = (v, max = 20000) => String(v ?? '').trim().slice(0, max);
+const i18nIn = (v) => ({ ky: str(v?.ky), ru: str(v?.ru), en: str(v?.en) });
+const byId = async (Model, id, select) => {
+  if (!mongoose.isValidObjectId(id)) throw new AppError('Табылган жок', 404);
+  const doc = await Model.findById(id).select(select || '');
+  if (!doc) throw new AppError('Табылган жок', 404);
+  return doc;
+};
+
+// ---------- Кирүү ----------
+
+router.post('/login', catchAsync(async (req, res, next) => {
+  const login = str(req.body.login, 40).toLowerCase();
+  const password = String(req.body.password || '');
+  const key = `${auth.clientIp(req)}|${login}`;
+  if (loginLimiter.blocked(key)) return next(new AppError('Өтө көп аракет. 15 мүнөттөн кийин кайталаңыз', 429));
+  const admin = login && (await Admin.findOne({ login }).select('+password'));
+  if (!admin || !(await admin.checkPassword(password)) || !admin.isActive) {
+    loginLimiter.hit(key);
+    return next(new AppError('Логин же сырсөз туура эмес', 401));
+  }
+  loginLimiter.reset(key);
+  auth.setAuthCookie(res, 'admin', admin);
+  res.json({ success: true, data: adminView(admin) });
+}));
+
+router.post('/logout', (req, res) => {
+  auth.clearAuthCookie(res, 'admin');
+  res.json({ success: true });
+});
+
+router.use(auth.requireAdmin);
+
+router.get('/me', (req, res) => res.json({ success: true, data: adminView(req.admin) }));
+
+router.put('/me', catchAsync(async (req, res, next) => {
+  const admin = await Admin.findById(req.admin._id).select('+password');
+  if (req.body.name) admin.name = str(req.body.name, 80);
+  if (req.body.newPassword) {
+    if (!(await admin.checkPassword(String(req.body.currentPassword || '')))) {
+      return next(new AppError('Азыркы сырсөз туура эмес', 400));
+    }
+    if (String(req.body.newPassword).length < 8) return next(new AppError('Сырсөз кеминде 8 белги', 400));
+    admin.password = String(req.body.newPassword);
+    admin.tokenVersion += 1;
+  }
+  await admin.save();
+  auth.setAuthCookie(res, 'admin', admin);
+  res.json({ success: true, data: adminView(admin) });
+}));
+
+// ---------- Жалпы көрсөткүчтөр ----------
+
+router.get('/stats', catchAsync(async (req, res) => {
+  const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const [participants, newParticipants, contests, attempts, attemptsToday, openStages] = await Promise.all([
+    Participant.countDocuments(),
+    Participant.countDocuments({ createdAt: { $gte: dayAgo } }),
+    Contest.countDocuments({ status: 'published' }),
+    Attempt.countDocuments({ status: 'finished' }),
+    Attempt.countDocuments({ startedAt: { $gte: dayAgo } }),
+    Stage.find({ published: true, startsAt: { $lte: new Date() }, endsAt: { $gte: new Date() } })
+      .populate('contest', 'title').select('title contest startsAt endsAt').lean(),
+  ]);
+  res.json({ success: true, data: { participants, newParticipants, contests, attempts, attemptsToday, openStages } });
+}));
+
+// ---------- Мелдештер ----------
+
+const contestIn = (body) => ({
+  title: i18nIn(body.title),
+  description: i18nIn(body.description),
+  image: str(body.image, 1000),
+  status: ['draft', 'published', 'archived'].includes(body.status) ? body.status : 'draft',
+  registrationOpen: body.registrationOpen !== false,
+});
+
+router.get('/contests', catchAsync(async (req, res) => {
+  const contests = await Contest.find().sort({ createdAt: -1 }).lean();
+  const ids = contests.map((c) => c._id);
+  const [entries, stages] = await Promise.all([
+    Entry.aggregate([{ $match: { contest: { $in: ids } } }, { $group: { _id: '$contest', n: { $sum: 1 } } }]),
+    Stage.aggregate([{ $match: { contest: { $in: ids } } }, { $group: { _id: '$contest', n: { $sum: 1 } } }]),
+  ]);
+  const e = new Map(entries.map((x) => [String(x._id), x.n]));
+  const s = new Map(stages.map((x) => [String(x._id), x.n]));
+  res.json({
+    success: true,
+    data: contests.map((c) => ({ ...c, participants: e.get(String(c._id)) || 0, stageCount: s.get(String(c._id)) || 0 })),
+  });
+}));
+
+router.post('/contests', catchAsync(async (req, res, next) => {
+  const data = contestIn(req.body);
+  if (!data.title.ky) return next(new AppError('Аталышы (кыргызча) милдеттүү', 400));
+  res.status(201).json({ success: true, data: await Contest.create(data) });
+}));
+
+router.get('/contests/:id', catchAsync(async (req, res) => {
+  const contest = await byId(Contest, req.params.id);
+  const stages = await Stage.find({ contest: contest._id }).sort({ order: 1, startsAt: 1 }).lean();
+  const counts = await Attempt.aggregate([
+    { $match: { contest: contest._id } },
+    { $group: { _id: '$stage', total: { $sum: 1 }, finished: { $sum: { $cond: [{ $eq: ['$status', 'finished'] }, 1, 0] } } } },
+  ]);
+  const cnt = new Map(counts.map((c) => [String(c._id), c]));
+  res.json({
+    success: true,
+    data: {
+      ...contest.toObject(),
+      participants: await Entry.countDocuments({ contest: contest._id }),
+      stages: stages.map(({ questions, ...s }) => ({
+        ...s,
+        phase: svc.stagePhase(s),
+        questionCount: questions.length,
+        maxScore: questions.reduce((m, q) => m + q.points, 0),
+        attempts: cnt.get(String(s._id))?.total || 0,
+        finished: cnt.get(String(s._id))?.finished || 0,
+      })),
+    },
+  });
+}));
+
+router.put('/contests/:id', catchAsync(async (req, res, next) => {
+  const contest = await byId(Contest, req.params.id);
+  const data = contestIn(req.body);
+  if (!data.title.ky) return next(new AppError('Аталышы (кыргызча) милдеттүү', 400));
+  contest.set(data);
+  await contest.save();
+  res.json({ success: true, data: contest });
+}));
+
+router.delete('/contests/:id', catchAsync(async (req, res) => {
+  const contest = await byId(Contest, req.params.id);
+  await Promise.all([
+    Attempt.deleteMany({ contest: contest._id }),
+    Entry.deleteMany({ contest: contest._id }),
+    Stage.deleteMany({ contest: contest._id }),
+  ]);
+  await contest.deleteOne();
+  res.json({ success: true });
+}));
+
+router.get('/contests/:id/participants', catchAsync(async (req, res) => {
+  const contest = await byId(Contest, req.params.id);
+  const entries = await Entry.find({ contest: contest._id }).sort({ createdAt: -1 })
+    .populate('participant', 'firstName lastName phone isActive').lean();
+  res.json({
+    success: true,
+    data: entries.filter((e) => e.participant).map((e) => ({ ...e.participant, joinedAt: e.createdAt })),
+  });
+}));
+
+router.delete('/contests/:id/participants/:pid', catchAsync(async (req, res) => {
+  const contest = await byId(Contest, req.params.id);
+  if (!mongoose.isValidObjectId(req.params.pid)) throw new AppError('Табылган жок', 404);
+  await Entry.deleteOne({ contest: contest._id, participant: req.params.pid });
+  await Attempt.deleteMany({ contest: contest._id, participant: req.params.pid });
+  res.json({ success: true });
+}));
+
+// ---------- Этаптар ----------
+
+const stageIn = (body, existing) => {
+  const toDate = (v) => {
+    const d = new Date(v);
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
+  const data = {
+    order: Math.max(1, Math.floor(Number(body.order) || 1)),
+    title: i18nIn(body.title),
+    description: i18nIn(body.description),
+    startsAt: toDate(body.startsAt),
+    endsAt: toDate(body.endsAt),
+    durationMinutes: Math.min(600, Math.max(1, Math.floor(Number(body.durationMinutes) || 30))),
+    shuffleQuestions: body.shuffleQuestions !== false,
+    shuffleOptions: body.shuffleOptions !== false,
+    advanceTop: Math.max(0, Math.floor(Number(body.advanceTop) || 0)),
+    showAnswers: body.showAnswers !== false,
+    published: Boolean(body.published),
+  };
+  if (!data.title.ky) throw new AppError('Этаптын аталышы (кыргызча) милдеттүү', 400);
+  if (!data.startsAt || !data.endsAt) throw new AppError('Башталыш жана аяктоо убактысын көрсөтүңүз', 400);
+  if (data.endsAt <= data.startsAt) throw new AppError('Аяктоо убактысы башталыштан кийин болушу керек', 400);
+
+  if (Array.isArray(body.questions)) {
+    // Бар суроолордун/жооптордун _id'лери сакталат — катышуучулардын жооптору аларга байланган
+    const known = new Set();
+    for (const q of existing?.questions || []) {
+      known.add(String(q._id));
+      for (const o of q.options) known.add(String(o._id));
+    }
+    const keepId = (id) => (id && known.has(String(id)) ? { _id: id } : {});
+    data.questions = body.questions.slice(0, 500).map((q, i) => {
+      const options = (Array.isArray(q.options) ? q.options : [])
+        .map((o) => ({ ...keepId(o._id), text: str(o.text, 1000), correct: Boolean(o.correct) }))
+        .filter((o) => o.text);
+      if (!str(q.text)) throw new AppError(`${i + 1}-суроонун тексти бош`, 400);
+      if (options.length < 2) throw new AppError(`${i + 1}-суроодо кеминде 2 жооп болушу керек`, 400);
+      if (options.length > 10) throw new AppError(`${i + 1}-суроодо 10дон ашык жооп`, 400);
+      if (!options.some((o) => o.correct)) throw new AppError(`${i + 1}-суроодо туура жооп белгиленген эмес`, 400);
+      const points = Number(q.points);
+      return { ...keepId(q._id), text: str(q.text, 4000), points: Number.isFinite(points) ? Math.min(100, Math.max(0, points)) : 1, options };
+    });
+  }
+  return data;
+};
+
+router.post('/contests/:id/stages', catchAsync(async (req, res) => {
+  const contest = await byId(Contest, req.params.id);
+  const stage = await Stage.create({ ...stageIn(req.body), contest: contest._id });
+  res.status(201).json({ success: true, data: stage });
+}));
+
+router.get('/stages/:id', catchAsync(async (req, res) => {
+  const stage = await byId(Stage, req.params.id);
+  const contest = await Contest.findById(stage.contest).select('title').lean();
+  const attempts = await Attempt.countDocuments({ stage: stage._id });
+  res.json({ success: true, data: { ...stage.toObject(), contestTitle: contest?.title?.ky || '', attempts } });
+}));
+
+router.put('/stages/:id', catchAsync(async (req, res) => {
+  const stage = await byId(Stage, req.params.id);
+  stage.set(stageIn(req.body, stage));
+  await stage.save();
+  // Туура жооп же упай өзгөрсө — бүткөн аракеттердин упайы кайра эсептелет
+  const rescored = await svc.rescoreStage(stage);
+  res.json({ success: true, data: stage, rescored });
+}));
+
+router.delete('/stages/:id', catchAsync(async (req, res) => {
+  const stage = await byId(Stage, req.params.id);
+  await Attempt.deleteMany({ stage: stage._id });
+  await stage.deleteOne();
+  res.json({ success: true });
+}));
+
+// ---------- Жыйынтыктар ----------
+
+const csv = (rows) => `﻿${rows.map((r) => r.map((v) => {
+  let s = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // Excel формула инъекциясынан коргоо
+  return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}).join(';')).join('\r\n')}`;
+const fmtDuration = (ms) => {
+  const s = Math.round((ms || 0) / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+const phonesOf = async (rows) => {
+  const ps = await Participant.find({ _id: { $in: rows.map((r) => r.participant) } }).select('phone').lean();
+  const m = new Map(ps.map((p) => [String(p._id), p.phone]));
+  return rows.map((r) => ({ ...r, phone: m.get(String(r.participant)) || '' }));
+};
+
+const sendResults = (res, format, filename, rows, header, line) => {
+  if (format === 'csv') {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}.csv"`);
+    return res.send(csv([header, ...rows.map(line)]));
+  }
+  return res.json({ success: true, data: rows });
+};
+
+router.get('/stages/:id/results', catchAsync(async (req, res) => {
+  const stage = await byId(Stage, req.params.id);
+  const ranked = await phonesOf(await svc.stageRanking(stage._id));
+  const finishedIds = new Set(ranked.map((r) => String(r.participant)));
+  // Азыр тест тапшырып жаткандар (али бүтө элек)
+  const active = await Attempt.find({ stage: stage._id, status: 'active' }).populate('participant', 'firstName lastName phone').lean();
+  const attempts = await Attempt.find({ stage: stage._id }).select('participant _id').lean();
+  const attemptOf = new Map(attempts.map((a) => [String(a.participant), a._id]));
+  const rows = ranked.map((r) => ({ ...r, attemptId: attemptOf.get(String(r.participant)) }));
+  if (req.query.format === 'csv') {
+    return sendResults(res, 'csv', `etap-${stage.order}`, rows,
+      ['Орун', 'Аты-жөнү', 'Телефон', 'Упай', 'Максимум', 'Туура', 'Убакыт'],
+      (r) => [r.rank, r.name, `+${r.phone}`, r.score, r.maxScore, r.correctCount, fmtDuration(r.durationMs)]);
+  }
+  res.json({
+    success: true,
+    data: {
+      rows,
+      active: active.filter((a) => a.participant && !finishedIds.has(String(a.participant._id))).map((a) => ({
+        attemptId: a._id,
+        name: `${a.participant.firstName} ${a.participant.lastName}`,
+        phone: a.participant.phone,
+        startedAt: a.startedAt,
+        deadline: a.deadline,
+        answered: a.answers.length,
+      })),
+    },
+  });
+}));
+
+router.get('/contests/:id/results', catchAsync(async (req, res) => {
+  const contest = await byId(Contest, req.params.id);
+  const stages = await Stage.find({ contest: contest._id }).select('_id').lean();
+  const rows = await phonesOf(await svc.contestRanking(contest._id, stages.map((s) => s._id)));
+  return sendResults(res, req.query.format, 'jalpy-reyting', rows,
+    ['Орун', 'Аты-жөнү', 'Телефон', 'Упай', 'Максимум', 'Этаптар', 'Убакыт'],
+    (r) => [r.rank, r.name, `+${r.phone}`, r.score, r.maxScore, r.stages, fmtDuration(r.durationMs)]);
+}));
+
+// Катышуучунун аракетин өчүрүү — техникалык көйгөйдөн кийин кайра тапшыруу үчүн
+router.delete('/attempts/:id', catchAsync(async (req, res) => {
+  const attempt = await byId(Attempt, req.params.id);
+  await attempt.deleteOne();
+  res.json({ success: true });
+}));
+
+// ---------- Катышуучулар ----------
+
+router.get('/participants', catchAsync(async (req, res) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = 50;
+  const q = str(req.query.q, 60);
+  const filter = {};
+  if (q) {
+    const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    // "0700..." деп изделсе да табылсын (базада 996700... түрүндө сакталат)
+    const digits = q.replace(/\D/g, '').replace(/^0/, '');
+    filter.$or = [{ firstName: rx }, { lastName: rx }, ...(digits.length >= 3 ? [{ phone: new RegExp(digits) }] : [])];
+  }
+  const [rows, total] = await Promise.all([
+    Participant.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    Participant.countDocuments(filter),
+  ]);
+  const entries = await Entry.aggregate([
+    { $match: { participant: { $in: rows.map((r) => r._id) } } },
+    { $group: { _id: '$participant', n: { $sum: 1 } } },
+  ]);
+  const n = new Map(entries.map((e) => [String(e._id), e.n]));
+  res.json({
+    success: true,
+    data: rows.map(({ tokenVersion, ...r }) => ({ ...r, contests: n.get(String(r._id)) || 0 })),
+    total,
+    page,
+    pages: Math.max(1, Math.ceil(total / limit)),
+  });
+}));
+
+router.patch('/participants/:id', catchAsync(async (req, res, next) => {
+  const p = await byId(Participant, req.params.id);
+  if (req.body.firstName !== undefined) p.firstName = str(req.body.firstName, 60) || p.firstName;
+  if (req.body.lastName !== undefined) p.lastName = str(req.body.lastName, 60) || p.lastName;
+  if (req.body.phone !== undefined) {
+    const phone = auth.normalizePhone(req.body.phone);
+    if (!phone) return next(new AppError('Телефон туура эмес', 400));
+    if (phone !== p.phone && (await Participant.exists({ phone }))) return next(new AppError('Бул телефон менен катышуучу бар', 409));
+    p.phone = phone;
+  }
+  if (req.body.isActive !== undefined) {
+    p.isActive = Boolean(req.body.isActive);
+    if (!p.isActive) p.tokenVersion += 1;
+  }
+  await p.save();
+  res.json({ success: true, data: p });
+}));
+
+router.post('/participants/:id/password', catchAsync(async (req, res, next) => {
+  const p = await byId(Participant, req.params.id);
+  const password = String(req.body.password || '');
+  if (password.length < 6) return next(new AppError('Сырсөз кеминде 6 белги', 400));
+  p.password = password;
+  p.tokenVersion += 1;
+  await p.save();
+  res.json({ success: true });
+}));
+
+// ---------- Админдер (башкы админ гана) ----------
+
+router.get('/admins', auth.requireOwner, catchAsync(async (req, res) => {
+  res.json({ success: true, data: (await Admin.find().sort({ createdAt: 1 })).map(adminView) });
+}));
+
+router.post('/admins', auth.requireOwner, catchAsync(async (req, res, next) => {
+  const name = str(req.body.name, 80);
+  const login = str(req.body.login, 40).toLowerCase();
+  const password = String(req.body.password || '');
+  if (!name || !/^[a-z0-9._-]{3,40}$/.test(login)) return next(new AppError('Аты жана логин (латын тамгалар, 3+) керек', 400));
+  if (password.length < 8) return next(new AppError('Сырсөз кеминде 8 белги', 400));
+  if (await Admin.exists({ login })) return next(new AppError('Бул логин бош эмес', 409));
+  const admin = await Admin.create({ name, login, password, role: req.body.role === 'owner' ? 'owner' : 'admin' });
+  res.status(201).json({ success: true, data: adminView(admin) });
+}));
+
+router.patch('/admins/:id', auth.requireOwner, catchAsync(async (req, res, next) => {
+  const admin = await byId(Admin, req.params.id);
+  const self = String(admin._id) === String(req.admin._id);
+  if (req.body.name) admin.name = str(req.body.name, 80);
+  if (req.body.role && !self) admin.role = req.body.role === 'owner' ? 'owner' : 'admin';
+  if (req.body.isActive !== undefined && !self) {
+    admin.isActive = Boolean(req.body.isActive);
+    admin.tokenVersion += 1;
+  }
+  if (req.body.password) {
+    if (String(req.body.password).length < 8) return next(new AppError('Сырсөз кеминде 8 белги', 400));
+    admin.password = String(req.body.password);
+    admin.tokenVersion += 1;
+  }
+  await admin.save();
+  if (self) auth.setAuthCookie(res, 'admin', admin);
+  res.json({ success: true, data: adminView(admin) });
+}));
+
+router.delete('/admins/:id', auth.requireOwner, catchAsync(async (req, res, next) => {
+  if (String(req.params.id) === String(req.admin._id)) return next(new AppError('Өзүңүздү өчүрө албайсыз', 400));
+  const admin = await byId(Admin, req.params.id);
+  await admin.deleteOne();
+  res.json({ success: true });
+}));
+
+module.exports = router;

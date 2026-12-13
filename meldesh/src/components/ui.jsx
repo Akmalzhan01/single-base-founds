@@ -1,0 +1,93 @@
+import { useState } from 'react';
+import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
+
+export function Loading({ label }) {
+  return (
+    <div className="flex items-center justify-center gap-2 py-20 text-muted" role="status">
+      <LoaderCircle className="size-5 animate-spin" aria-hidden />
+      {label && <span>{label}</span>}
+    </div>
+  );
+}
+
+export function ErrorBox({ text, onRetry, retryLabel }) {
+  return (
+    <div className="rounded-2xl border border-[#EBC4C0] bg-danger-tint p-4 text-danger" role="alert">
+      <p>{text}</p>
+      {onRetry && (
+        <button type="button" className="btn btn-sm btn-danger mt-3" onClick={onRetry}>{retryLabel}</button>
+      )}
+    </div>
+  );
+}
+
+export function FormError({ text }) {
+  if (!text) return null;
+  return <p className="rounded-xl bg-danger-tint px-3 py-2 text-sm text-danger" role="alert">{text}</p>;
+}
+
+export function Field({ label, hint, children }) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      {children}
+      {hint && <small className="text-sm text-muted">{hint}</small>}
+    </label>
+  );
+}
+
+export function PasswordInput({ showLabel = 'Show', hideLabel = 'Hide', className = 'input', ...props }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <input {...props} type={show ? 'text' : 'password'} className={`${className} pr-12`} />
+      <button
+        type="button"
+        onClick={() => setShow((s) => !s)}
+        className="absolute inset-y-0 right-0 grid w-12 place-items-center text-muted hover:text-ink"
+        aria-label={show ? hideLabel : showLabel}
+      >
+        {show ? <EyeOff className="size-5" aria-hidden /> : <Eye className="size-5" aria-hidden />}
+      </button>
+    </div>
+  );
+}
+
+export function Spinner() {
+  return <LoaderCircle className="size-4 animate-spin" aria-hidden />;
+}
+
+// Түс белгиси: tone — live | open | soon | done | muted
+const TONES = {
+  live: 'bg-saffron text-pine',
+  open: 'bg-felt-tint text-felt-ink',
+  soon: 'bg-white text-muted border border-line',
+  done: 'bg-[#EEF1EE] text-muted',
+  danger: 'bg-danger-tint text-danger',
+};
+export function Pill({ tone = 'soon', children }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${TONES[tone]}`}>
+      {tone === 'live' && <span className="size-1.5 rounded-full bg-pine" aria-hidden />}
+      {children}
+    </span>
+  );
+}
+
+export function Modal({ open, onClose, title, children, labelledBy = 'modal-title' }) {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-pine/50 p-0 sm:items-center sm:p-4" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={labelledBy}
+        className="safe-bottom w-full max-w-md rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {title && <h2 id={labelledBy} className="mb-3 text-xl">{title}</h2>}
+        {children}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,361 @@
+// Катышуучулар үчүн API: /api/meldesh/...
+// Каталар `message` талаасында код түрүндө (auth_required, phone_taken...) — сайт аларды өз тилине которот.
+const express = require('express');
+const mongoose = require('mongoose');
+const catchAsync = require('../utils/catchAsync');
+const AppError = require('../utils/appError');
+const { Participant, Contest, Stage, Entry, Attempt } = require('./models');
+const auth = require('./auth');
+const svc = require('./service');
+
+const router = express.Router();
+const loginLimiter = auth.createLimiter({ max: 8, windowMs: 15 * 60 * 1000 });
+const registerLimiter = auth.createLimiter({ max: 10, windowMs: 60 * 60 * 1000 });
+
+const langOf = (req) => (svc.LANGS.includes(req.query.lang) ? req.query.lang : 'ky');
+const meView = (p) => ({ _id: p._id, firstName: p.firstName, lastName: p.lastName, phone: p.phone, createdAt: p.createdAt });
+const cleanName = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+// ---------- Кирүү / катталуу ----------
+
+router.post('/auth/register', catchAsync(async (req, res, next) => {
+  const ip = auth.clientIp(req);
+  if (registerLimiter.blocked(ip)) return next(new AppError('too_many', 429));
+  const firstName = cleanName(req.body.firstName);
+  const lastName = cleanName(req.body.lastName);
+  const phone = auth.normalizePhone(req.body.phone);
+  const password = String(req.body.password || '');
+  if (!firstName || !lastName) return next(new AppError('name_required', 400));
+  if (!phone) return next(new AppError('bad_phone', 400));
+  if (password.length < 6 || password.length > 100) return next(new AppError('weak_password', 400));
+  if (await Participant.exists({ phone })) return next(new AppError('phone_taken', 409));
+  registerLimiter.hit(ip);
+  const p = await Participant.create({ firstName, lastName, phone, password });
+  auth.setAuthCookie(res, 'participant', p);
+  res.status(201).json({ success: true, data: meView(p) });
+}));
+
+router.post('/auth/login', catchAsync(async (req, res, next) => {
+  const phone = auth.normalizePhone(req.body.phone);
+  const password = String(req.body.password || '');
+  if (!phone || !password) return next(new AppError('bad_credentials', 400));
+  if (loginLimiter.blocked(phone)) return next(new AppError('too_many', 429));
+  const p = await Participant.findOne({ phone }).select('+password');
+  if (!p || !(await p.checkPassword(password))) {
+    loginLimiter.hit(phone);
+    return next(new AppError('bad_credentials', 401));
+  }
+  if (!p.isActive) return next(new AppError('blocked', 403));
+  loginLimiter.reset(phone);
+  auth.setAuthCookie(res, 'participant', p);
+  res.json({ success: true, data: meView(p) });
+}));
+
+router.post('/auth/logout', (req, res) => {
+  auth.clearAuthCookie(res, 'participant');
+  res.json({ success: true });
+});
+
+router.get('/auth/me', auth.optionalParticipant, (req, res) => {
+  res.json({ success: true, data: req.participant ? meView(req.participant) : null });
+});
+
+router.put('/auth/me', auth.requireParticipant, catchAsync(async (req, res, next) => {
+  const p = await Participant.findById(req.participant._id).select('+password');
+  const firstName = cleanName(req.body.firstName);
+  const lastName = cleanName(req.body.lastName);
+  if (firstName) p.firstName = firstName;
+  if (lastName) p.lastName = lastName;
+  if (req.body.newPassword) {
+    const next1 = String(req.body.newPassword);
+    if (!(await p.checkPassword(String(req.body.currentPassword || '')))) {
+      return next(new AppError('wrong_password', 400));
+    }
+    if (next1.length < 6 || next1.length > 100) return next(new AppError('weak_password', 400));
+    p.password = next1;
+    p.tokenVersion += 1;
+  }
+  await p.save();
+  auth.setAuthCookie(res, 'participant', p); // сырсөз өзгөрсө — жаңы токен
+  res.json({ success: true, data: meView(p) });
+}));
+
+// ---------- Мелдештер ----------
+
+// Катышуучунун ар бир этаптагы абалы
+const myStageStates = async (stages, participantId, registered) => {
+  if (!participantId) return new Map();
+  const attempts = await Attempt.find({ participant: participantId, stage: { $in: stages.map((s) => s._id) } });
+  const byStage = new Map(attempts.map((a) => [String(a.stage), a]));
+  const out = new Map();
+  for (const stage of stages) {
+    let a = byStage.get(String(stage._id));
+    if (a && a.status === 'active' && a.deadline < new Date()) a = await svc.finalize(a, stage);
+    if (a && a.status === 'finished') {
+      const better = await Attempt.countDocuments({
+        stage: stage._id,
+        status: 'finished',
+        $or: [{ score: { $gt: a.score } }, { score: a.score, durationMs: { $lt: a.durationMs } }],
+      });
+      out.set(String(stage._id), {
+        state: 'done',
+        score: a.score,
+        maxScore: a.maxScore,
+        correctCount: a.correctCount,
+        durationMs: a.durationMs,
+        rank: better + 1,
+      });
+    } else if (a) {
+      out.set(String(stage._id), { state: 'in_progress', deadline: a.deadline });
+    } else {
+      const el = await svc.eligibility({ stage, stages, participantId, registered });
+      out.set(String(stage._id), el.ok ? { state: 'available' } : { state: el.reason });
+    }
+  }
+  return out;
+};
+
+const contestView = async (contest, lang, participant) => {
+  const stages = await svc.contestStages(contest._id);
+  const registered = await svc.isRegistered(contest._id, participant?._id);
+  const states = await myStageStates(stages, participant?._id, registered);
+  const participants = await Entry.countDocuments({ contest: contest._id });
+  return {
+    ...svc.publicContest(contest, lang),
+    participants,
+    registered,
+    stages: stages.map((s) => ({ ...svc.publicStage(s, lang), my: states.get(String(s._id)) || null })),
+  };
+};
+
+router.get('/contests', auth.optionalParticipant, catchAsync(async (req, res) => {
+  const lang = langOf(req);
+  const contests = await Contest.find({ status: { $in: ['published', 'archived'] } }).sort({ createdAt: -1 });
+  const stages = await Stage.find({ contest: { $in: contests.map((c) => c._id) }, published: true }).sort({ order: 1, startsAt: 1 });
+  const counts = await Entry.aggregate([
+    { $match: { contest: { $in: contests.map((c) => c._id) } } },
+    { $group: { _id: '$contest', n: { $sum: 1 } } },
+  ]);
+  const mine = req.participant
+    ? new Set((await Entry.find({ participant: req.participant._id }).select('contest')).map((e) => String(e.contest)))
+    : new Set();
+  const countBy = new Map(counts.map((c) => [String(c._id), c.n]));
+  res.json({
+    success: true,
+    data: contests.map((c) => {
+      const own = stages.filter((s) => String(s.contest) === String(c._id));
+      return {
+        ...svc.publicContest(c, lang),
+        participants: countBy.get(String(c._id)) || 0,
+        registered: mine.has(String(c._id)),
+        stageCount: own.length,
+        startsAt: own[0]?.startsAt || null,
+        endsAt: own.length ? own.reduce((m, s) => (s.endsAt > m ? s.endsAt : m), own[0].endsAt) : null,
+        currentStage: own.find((s) => svc.stagePhase(s) === 'open')?._id || null,
+      };
+    }),
+  });
+}));
+
+router.get('/contests/:id', auth.optionalParticipant, catchAsync(async (req, res, next) => {
+  const contest = await svc.loadContest(req.params.id);
+  if (!contest) return next(new AppError('not_found', 404));
+  res.json({ success: true, data: await contestView(contest, langOf(req), req.participant) });
+}));
+
+router.post('/contests/:id/join', auth.requireParticipant, catchAsync(async (req, res, next) => {
+  const contest = await svc.loadContest(req.params.id);
+  if (!contest) return next(new AppError('not_found', 404));
+  if (!(contest.registrationOpen && contest.status === 'published')) return next(new AppError('registration_closed', 400));
+  await Entry.updateOne(
+    { contest: contest._id, participant: req.participant._id },
+    { $setOnInsert: { contest: contest._id, participant: req.participant._id } },
+    { upsert: true }
+  );
+  res.json({ success: true, data: await contestView(contest, langOf(req), req.participant) });
+}));
+
+router.get('/contests/:id/ranking', auth.optionalParticipant, catchAsync(async (req, res, next) => {
+  const contest = await svc.loadContest(req.params.id);
+  if (!contest) return next(new AppError('not_found', 404));
+  const stages = await svc.contestStages(contest._id);
+  const stageId = req.query.stage;
+  let rows;
+  if (stageId && stageId !== 'overall') {
+    const stage = stages.find((s) => String(s._id) === String(stageId));
+    if (!stage) return next(new AppError('not_found', 404));
+    rows = await svc.stageRanking(stage._id);
+  } else {
+    rows = await svc.contestRanking(contest._id, stages.map((s) => s._id));
+  }
+  const meId = req.participant ? String(req.participant._id) : null;
+  const mapped = rows.map(({ participant, ...r }) => ({ ...r, me: meId !== null && String(participant) === meId }));
+  res.json({
+    success: true,
+    data: {
+      total: mapped.length,
+      rows: mapped.slice(0, 300),
+      me: mapped.find((r) => r.me) || null,
+    },
+  });
+}));
+
+router.get('/cabinet', auth.requireParticipant, catchAsync(async (req, res) => {
+  const lang = langOf(req);
+  const entries = await Entry.find({ participant: req.participant._id }).sort({ createdAt: -1 });
+  const contests = await Contest.find({ _id: { $in: entries.map((e) => e.contest) }, status: { $ne: 'draft' } });
+  const byId = new Map(contests.map((c) => [String(c._id), c]));
+  const data = [];
+  for (const e of entries) {
+    const c = byId.get(String(e.contest));
+    if (c) data.push(await contestView(c, lang, req.participant));
+  }
+  res.json({ success: true, data: { me: meView(req.participant), contests: data } });
+}));
+
+// ---------- Тест ----------
+
+const loadStage = async (id) => {
+  if (!mongoose.isValidObjectId(id)) throw new AppError('not_found', 404);
+  const stage = await Stage.findOne({ _id: id, published: true });
+  const contest = stage && (await svc.loadContest(stage.contest));
+  if (!stage || !contest) throw new AppError('not_found', 404);
+  return { stage, contest };
+};
+
+const attemptView = (attempt, stage, contest, lang) => {
+  const base = {
+    stage: svc.publicStage(stage, lang),
+    contest: { _id: contest._id, title: svc.pick(contest.title, lang) },
+    status: attempt.status,
+    startedAt: attempt.startedAt,
+    deadline: attempt.deadline,
+    serverNow: new Date(),
+  };
+  if (attempt.status === 'finished') {
+    return {
+      ...base,
+      result: {
+        score: attempt.score,
+        maxScore: attempt.maxScore,
+        correctCount: attempt.correctCount,
+        total: attempt.questionIds.length,
+        durationMs: attempt.durationMs,
+      },
+    };
+  }
+  return {
+    ...base,
+    questions: svc.attemptQuestions(attempt, stage),
+    answers: Object.fromEntries(attempt.answers.map((a) => [String(a.question), String(a.option)])),
+  };
+};
+
+router.get('/stages/:id/attempt', auth.requireParticipant, catchAsync(async (req, res, next) => {
+  const { stage, contest } = await loadStage(req.params.id);
+  let attempt = await Attempt.findOne({ stage: stage._id, participant: req.participant._id });
+  if (attempt && attempt.status === 'active' && attempt.deadline < new Date()) attempt = await svc.finalize(attempt, stage);
+  if (!attempt) {
+    const stages = await svc.contestStages(contest._id);
+    const registered = await svc.isRegistered(contest._id, req.participant._id);
+    const el = await svc.eligibility({ stage, stages, participantId: req.participant._id, registered });
+    return res.json({
+      success: true,
+      data: {
+        stage: svc.publicStage(stage, langOf(req)),
+        contest: { _id: contest._id, title: svc.pick(contest.title, langOf(req)) },
+        status: 'none',
+        canStart: el.ok,
+        reason: el.reason || null,
+        serverNow: new Date(),
+      },
+    });
+  }
+  res.json({ success: true, data: attemptView(attempt, stage, contest, langOf(req)) });
+}));
+
+router.post('/stages/:id/start', auth.requireParticipant, catchAsync(async (req, res, next) => {
+  const { stage, contest } = await loadStage(req.params.id);
+  let attempt = await Attempt.findOne({ stage: stage._id, participant: req.participant._id });
+  if (!attempt) {
+    const stages = await svc.contestStages(contest._id);
+    const registered = await svc.isRegistered(contest._id, req.participant._id);
+    const el = await svc.eligibility({ stage, stages, participantId: req.participant._id, registered });
+    if (!el.ok) return next(new AppError(el.reason, 400));
+    if (!stage.questions.length) return next(new AppError('no_questions', 400));
+    const now = new Date();
+    const seed = Math.floor(Math.random() * 2 ** 31);
+    const ids = stage.questions.map((q) => q._id);
+    try {
+      attempt = await Attempt.create({
+        participant: req.participant._id,
+        contest: contest._id,
+        stage: stage._id,
+        questionIds: stage.shuffleQuestions ? svc.shuffle(ids, seed) : ids,
+        seed,
+        startedAt: now,
+        deadline: new Date(Math.min(now.getTime() + stage.durationMinutes * 60000, stage.endsAt.getTime())),
+      });
+    } catch (err) {
+      if (err.code !== 11000) throw err; // эки жолу басылса — бар аракетти кайтарабыз
+      attempt = await Attempt.findOne({ stage: stage._id, participant: req.participant._id });
+    }
+  }
+  if (attempt.status === 'active' && attempt.deadline < new Date()) attempt = await svc.finalize(attempt, stage);
+  res.json({ success: true, data: attemptView(attempt, stage, contest, langOf(req)) });
+}));
+
+router.put('/stages/:id/answer', auth.requireParticipant, catchAsync(async (req, res, next) => {
+  const { question, option } = req.body;
+  if (!mongoose.isValidObjectId(req.params.id) || !mongoose.isValidObjectId(question) || !mongoose.isValidObjectId(option)) {
+    return next(new AppError('bad_request', 400));
+  }
+  const attempt = await Attempt.findOne({ stage: req.params.id, participant: req.participant._id, status: 'active' });
+  if (!attempt) return next(new AppError('attempt_closed', 409));
+  if (Date.now() > attempt.deadline.getTime() + svc.GRACE_MS) return next(new AppError('time_up', 409));
+  if (!attempt.questionIds.some((q) => String(q) === String(question))) return next(new AppError('bad_request', 400));
+  const stage = await Stage.findById(attempt.stage).select('questions._id questions.options._id');
+  const q = stage?.questions.id(question);
+  if (!q || !q.options.id(option)) return next(new AppError('bad_request', 400));
+  // Атомдук жаңылоо: бир суроого бир гана жооп
+  await Attempt.updateOne({ _id: attempt._id, status: 'active' }, { $pull: { answers: { question: q._id } } });
+  await Attempt.updateOne({ _id: attempt._id, status: 'active' }, { $push: { answers: { question: q._id, option } } });
+  res.json({ success: true });
+}));
+
+router.post('/stages/:id/finish', auth.requireParticipant, catchAsync(async (req, res, next) => {
+  const { stage, contest } = await loadStage(req.params.id);
+  let attempt = await Attempt.findOne({ stage: stage._id, participant: req.participant._id });
+  if (!attempt) return next(new AppError('not_found', 404));
+  attempt = await svc.finalize(attempt, stage);
+  res.json({ success: true, data: attemptView(attempt, stage, contest, langOf(req)) });
+}));
+
+// Этап бүткөндөн кийин: туура жооптор жана өз жооптору
+router.get('/stages/:id/review', auth.requireParticipant, catchAsync(async (req, res, next) => {
+  const { stage, contest } = await loadStage(req.params.id);
+  if (svc.stagePhase(stage) !== 'ended' || !stage.showAnswers) return next(new AppError('review_closed', 403));
+  let attempt = await Attempt.findOne({ stage: stage._id, participant: req.participant._id });
+  if (!attempt) return next(new AppError('not_found', 404));
+  attempt = await svc.finalize(attempt, stage);
+  const chosen = new Map(attempt.answers.map((a) => [String(a.question), String(a.option)]));
+  const byId = new Map(stage.questions.map((q) => [String(q._id), q]));
+  const lang = langOf(req);
+  res.json({
+    success: true,
+    data: {
+      stage: svc.publicStage(stage, lang),
+      contest: { _id: contest._id, title: svc.pick(contest.title, lang) },
+      result: { score: attempt.score, maxScore: attempt.maxScore, correctCount: attempt.correctCount, total: attempt.questionIds.length, durationMs: attempt.durationMs },
+      questions: attempt.questionIds.map((qid) => byId.get(String(qid))).filter(Boolean).map((q) => ({
+        _id: q._id,
+        text: q.text,
+        points: q.points,
+        chosen: chosen.get(String(q._id)) || null,
+        options: q.options.map((o) => ({ _id: o._id, text: o.text, correct: o.correct })),
+      })),
+    },
+  });
+}));
+
+module.exports = router;
