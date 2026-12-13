@@ -5,7 +5,7 @@ import { adminApi } from '../../lib/api';
 import { useLoad } from '../../lib/useLoad';
 import { fmtClock, fmtPhone, fmtShort, toLocalInput } from '../../lib/format';
 import { ErrorBox, Field, FormError, Loading, Modal, Pill, Spinner } from '../../components/ui';
-import { I18nField, PHASE, PageHead, Toggle, errMsg } from './adminUi';
+import { GradeFilter, I18nField, ImageInput, PHASE, PageHead, Toggle, errMsg } from './adminUi';
 
 let keySeq = 0;
 const newKey = () => `k${++keySeq}`;
@@ -51,7 +51,7 @@ const toServer = (f) => ({
   ...f,
   startsAt: f.startsAt ? new Date(f.startsAt).toISOString() : null,
   endsAt: f.endsAt ? new Date(f.endsAt).toISOString() : null,
-  questions: f.questions.map(({ key, ...q }) => ({ ...q, points: q.points === '' ? 1 : q.points, options: q.options.map(({ key: k, ...o }) => o) })),
+  questions: f.questions.map(({ key, showImage, ...q }) => ({ ...q, points: q.points === '' ? 1 : q.points, options: q.options.map(({ key: k, ...o }) => o) })),
 });
 
 function QuestionCard({ q, index, count, onChange, onRemove, onMove }) {
@@ -76,6 +76,11 @@ function QuestionCard({ q, index, count, onChange, onRemove, onMove }) {
         className="input mt-3 min-h-20" placeholder="Суроонун тексти" value={q.text}
         onChange={(e) => onChange({ ...q, text: e.target.value })}
       />
+      <div className="mt-2">
+        {q.image || q.showImage
+          ? <ImageInput value={q.image || ''} onChange={(v) => onChange({ ...q, image: v, showImage: true })} compact />
+          : <button type="button" className="text-sm font-medium text-felt-ink hover:underline" onClick={() => onChange({ ...q, showImage: true })}>+ сүрөт кошуу</button>}
+      </div>
       <ul className="mt-3 grid gap-2">
         {q.options.map((o, i) => (
           <li key={o.key} className="flex items-center gap-2">
@@ -130,7 +135,9 @@ function BulkImport({ open, onClose, onImport }) {
 }
 
 function Results({ stage }) {
-  const { data, error, reload } = useLoad(() => adminApi(`/stages/${stage._id}/results`).then((r) => r.data), [stage._id]);
+  const [grade, setGrade] = useState('');
+  const gq = grade ? `grade=${grade}` : '';
+  const { data, error, reload } = useLoad(() => adminApi(`/stages/${stage._id}/results${gq ? `?${gq}` : ''}`).then((r) => r.data), [stage._id, grade]);
   if (error) return <ErrorBox text={errMsg(error)} onRetry={reload} retryLabel="Кайра жүктөө" />;
   if (!data) return <Loading />;
   const reset = async (attemptId, name) => {
@@ -144,8 +151,9 @@ function Results({ stage }) {
   };
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap gap-2">
-        <a className="btn btn-sm btn-ghost" href={`/api/meldesh/admin/stages/${stage._id}/results?format=csv`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <GradeFilter value={grade} onChange={setGrade} />
+        <a className="btn btn-sm btn-ghost" href={`/api/meldesh/admin/stages/${stage._id}/results?format=csv${gq ? `&${gq}` : ''}`}>
           <Download className="size-4" aria-hidden />Excel үчүн жүктөө (CSV)
         </a>
         <button type="button" className="btn btn-sm btn-ghost" onClick={() => reload({ silent: true })}><RotateCcw className="size-4" aria-hidden />Жаңылоо</button>
@@ -168,15 +176,16 @@ function Results({ stage }) {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line text-muted">
               <tr>
-                <th className="px-4 py-2 font-medium">Орун</th><th className="px-4 py-2 font-medium">Аты-жөнү</th><th className="px-4 py-2 font-medium">Телефон</th>
+                <th className="px-4 py-2 font-medium">Орун</th><th className="px-4 py-2 font-medium">Аты-жөнү</th><th className="px-4 py-2 font-medium">Класс</th><th className="px-4 py-2 font-medium">Телефон</th>
                 <th className="px-4 py-2 font-medium">Упай</th><th className="px-4 py-2 font-medium">Туура</th><th className="px-4 py-2 font-medium">Убакыт</th><th />
               </tr>
             </thead>
             <tbody className="divide-y divide-line tnum">
               {data.rows.map((r) => (
-                <tr key={r.attemptId} className={stage.advanceTop > 0 && r.rank === stage.advanceTop ? 'border-b-2 border-b-saffron' : ''}>
+                <tr key={r.attemptId} className={stage.advanceTop > 0 && r.rank === stage.advanceTop && (grade || !stage.groupByGrade) ? 'border-b-2 border-b-saffron' : ''}>
                   <td className="px-4 py-2 font-semibold">{r.rank}</td>
                   <td className="px-4 py-2">{r.name}</td>
+                  <td className="px-4 py-2">{r.grade || '—'}</td>
                   <td className="px-4 py-2 whitespace-nowrap">{fmtPhone(r.phone)}</td>
                   <td className="px-4 py-2">{r.score}/{r.maxScore}</td>
                   <td className="px-4 py-2">{r.correctCount}</td>

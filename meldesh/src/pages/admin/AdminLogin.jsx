@@ -21,7 +21,7 @@ export default function AdminLogin({ onLogin }) {
     }
   };
   return (
-    <div className="grid min-h-dvh place-items-center bg-pine px-4">
+    <div className="admin grid min-h-dvh place-items-center bg-pine px-4">
       <form onSubmit={submit} className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl">
         <div className="flex items-center gap-3">
           <BrandMark className="size-10" />

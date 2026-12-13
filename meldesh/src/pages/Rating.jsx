@@ -1,5 +1,5 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Crown } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/auth';
@@ -8,82 +8,107 @@ import { fmtClock } from '../lib/format';
 import { ErrorBox, Loading } from '../components/ui';
 import NotFound from './NotFound';
 
-function Row({ r, youLabel }) {
-  const podium = r.rank <= 3;
+const PODIUM = { 1: 'bg-sun text-pine shadow-[0_3px_0_var(--color-sun-dark)]', 2: 'bg-[#DCE3E8] text-ink shadow-[0_3px_0_#A9B6BF]', 3: 'bg-[#F0C4A0] text-ink shadow-[0_3px_0_#C98E62]' };
+
+function Row({ r, showGrade, t, i }) {
   return (
-    <li className={`grid grid-cols-[2.5rem_1fr_auto] items-center gap-3 px-4 py-3 ${r.me ? 'bg-felt-tint' : ''}`}>
-      <span
-        className={`grid size-9 place-items-center rounded-full text-[15px] font-bold tnum ${
-          podium ? 'bg-saffron text-pine' : 'text-muted'
-        }`}
-      >
+    <li
+      style={{ animationDelay: `${Math.min(i, 12) * 0.035}s` }}
+      className={`rise grid grid-cols-[2.75rem_1fr_auto] items-center gap-3 px-4 py-3 ${r.me ? 'bg-felt-tint' : ''}`}
+    >
+      <span className={`relative grid size-10 place-items-center rounded-full text-[16px] font-black tnum ${PODIUM[r.rank] || 'text-muted'}`}>
+        {r.rank === 1 && <Crown className="absolute -top-3.5 size-4 text-saffron-dark" aria-hidden />}
         {r.rank}
       </span>
       <span className="min-w-0">
-        <span className="block truncate font-medium">{r.name}</span>
-        {r.me && <span className="text-xs font-semibold text-felt-ink">{youLabel}</span>}
+        <span className="block truncate font-extrabold">{r.name}</span>
+        <span className="flex gap-2 text-[13px] font-bold">
+          {r.me && <span className="text-felt-ink">{t('rating.you')}</span>}
+          {showGrade && r.grade && <span className="text-muted">{t('rating.grade', { n: r.grade })}</span>}
+        </span>
       </span>
       <span className="text-right tnum">
-        <span className="block font-semibold">{r.score}<span className="font-normal text-muted">/{r.maxScore}</span></span>
-        <span className="block text-xs text-muted">{fmtClock(r.durationMs)}</span>
+        <span className="block font-black">{r.score}<span className="font-bold text-muted">/{r.maxScore}</span></span>
+        <span className="block text-[13px] font-bold text-muted">{fmtClock(r.durationMs)}</span>
       </span>
     </li>
+  );
+}
+
+function Chips({ items, value, onChange, label }) {
+  return (
+    <div className="-mx-4 overflow-x-auto px-4 py-1" role="tablist" aria-label={label}>
+      <div className="flex w-max gap-2">
+        {items.map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            role="tab"
+            aria-selected={value === x.id}
+            onClick={() => onChange(x.id)}
+            className={`min-h-11 rounded-full px-4 text-[15px] font-extrabold transition-colors ${
+              value === x.id ? 'bg-pine text-white shadow-[0_3px_0_#052014]' : 'border-2 border-line bg-white text-muted hover:text-ink'
+            }`}
+          >
+            {x.label}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
 export default function Rating() {
   const { id } = useParams();
   const [params, setParams] = useSearchParams();
-  const tab = params.get('stage') || 'overall';
   const { t, to, lang, errText } = useI18n();
   const { me } = useAuth();
+  const tab = params.get('stage') || 'overall';
 
   const contest = useLoad(() => api(`/contests/${id}`, { lang }).then((r) => r.data), [id, lang]);
+  const c = contest.data;
+  // Класстар өзүнчө болсо — адегенде баланын өз классы көрсөтүлөт
+  const defaultGrade = c?.groupByGrade && me?.grade ? String(me.grade) : 'all';
+  const grade = params.get('grade') || defaultGrade;
   const ranking = useLoad(
-    () => api(`/contests/${id}/ranking?stage=${tab}`).then((r) => r.data),
-    [id, tab, me?._id]
+    () => (c ? api(`/contests/${id}/ranking?stage=${tab}${grade !== 'all' ? `&grade=${grade}` : ''}`).then((r) => r.data) : Promise.resolve(null)),
+    [id, tab, grade, me?._id, Boolean(c)]
   );
 
   if (contest.error?.status === 404) return <NotFound />;
-  if (!contest.data) return contest.error
+  if (!c) return contest.error
     ? <div className="wrap py-10"><ErrorBox text={errText(contest.error)} onRetry={contest.reload} retryLabel={t('common.retry')} /></div>
     : <Loading />;
 
-  const c = contest.data;
+  const set = (patch) => {
+    const next = { stage: tab, grade, ...patch };
+    const out = {};
+    if (next.stage !== 'overall') out.stage = next.stage;
+    if (next.grade !== defaultGrade) out.grade = next.grade;
+    setParams(out, { replace: true });
+  };
   const tabs = [{ id: 'overall', label: t('rating.overall') }, ...c.stages.map((s) => ({ id: s._id, label: t('stage.n', { n: s.order }) }))];
   const data = ranking.data;
+  const gradeSet = new Set([...(data?.grades || []), ...(me?.grade ? [me.grade] : []), ...(grade !== 'all' ? [Number(grade)] : [])]);
+  const grades = [{ id: 'all', label: t('rating.allGrades') }, ...[...gradeSet].sort((a, b) => a - b).map((g) => ({ id: String(g), label: t('rating.grade', { n: g }) }))];
   const meVisible = data?.rows.some((r) => r.me);
 
   return (
-    <div className="wrap pt-6">
-      <Link to={to(`/c/${id}`)} className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-muted no-underline hover:text-ink">
-        <ArrowLeft className="size-4" aria-hidden />{c.title}
+    <div className="wrap pt-5">
+      <Link to={to(`/c/${id}`)} className="inline-flex min-h-10 items-center gap-1.5 font-extrabold text-sky-dark no-underline hover:text-ink">
+        <ArrowLeft className="size-5" aria-hidden />{c.title}
       </Link>
-      <h1 className="mt-2 text-[2.1rem]">{t('contest.rating')}</h1>
+      <h1 className="rise mt-2 flex items-center gap-2 text-[2.3rem]">
+        <Crown className="size-9 text-sun" aria-hidden />{t('contest.rating')}
+      </h1>
 
-      {tabs.length > 1 && (
-        <div className="-mx-4 mt-4 overflow-x-auto px-4" role="tablist">
-          <div className="flex w-max gap-2">
-            {tabs.map((x) => (
-              <button
-                key={x.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === x.id}
-                onClick={() => setParams(x.id === 'overall' ? {} : { stage: x.id }, { replace: true })}
-                className={`min-h-10 rounded-full px-4 text-sm font-semibold ${
-                  tab === x.id ? 'bg-pine text-white' : 'border border-line bg-white text-muted hover:text-ink'
-                }`}
-              >
-                {x.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      <div className="mt-4 grid gap-2">
+        {tabs.length > 1 && <Chips items={tabs} value={tab} onChange={(v) => set({ stage: v })} label={t('contest.route')} />}
+        {grades.length > 2 && <Chips items={grades} value={grade} onChange={(v) => set({ grade: v })} label={t('auth.grade')} />}
+      </div>
 
       {data?.me && (
-        <p className="mt-5 rounded-2xl bg-felt-tint px-4 py-3 font-medium text-felt-ink">
+        <p className="mt-4 rounded-[20px] bg-felt-tint px-4 py-3 font-extrabold text-felt-ink">
           {t('rating.yourPlace', { rank: data.me.rank, total: data.total })}
         </p>
       )}
@@ -91,18 +116,18 @@ export default function Rating() {
       <div className="panel mt-4 overflow-hidden">
         {ranking.loading && !data && <Loading />}
         {ranking.error && <div className="p-4"><ErrorBox text={errText(ranking.error)} onRetry={ranking.reload} retryLabel={t('common.retry')} /></div>}
-        {data && !data.rows.length && <p className="p-6 text-muted">{t('rating.empty')}</p>}
+        {data && !data.rows.length && <p className="p-6 font-bold text-muted">{t('rating.empty')}</p>}
         {data && data.rows.length > 0 && (
-          <ol className="divide-y divide-line">
-            {data.rows.map((r) => <Row key={`${r.rank}-${r.name}`} r={r} youLabel={t('rating.you')} />)}
+          <ol className="divide-y-2 divide-line" key={`${tab}-${grade}`}>
+            {data.rows.map((r, i) => <Row key={`${r.rank}-${r.name}`} r={r} i={i} t={t} showGrade={grade === 'all'} />)}
           </ol>
         )}
       </div>
       {data && !meVisible && data.me && (
-        <ol className="panel mt-3 overflow-hidden"><Row r={data.me} youLabel={t('rating.you')} /></ol>
+        <ol className="panel mt-3 overflow-hidden"><Row r={data.me} i={0} t={t} showGrade={grade === 'all'} /></ol>
       )}
       {data && data.total > data.rows.length && (
-        <p className="mt-3 text-center text-sm text-muted">{t('rating.limited', { n: data.rows.length })}</p>
+        <p className="mt-3 text-center text-sm font-bold text-muted">{t('rating.limited', { n: data.rows.length })}</p>
       )}
     </div>
   );

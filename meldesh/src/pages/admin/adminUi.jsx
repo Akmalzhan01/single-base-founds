@@ -86,3 +86,67 @@ export const STATUS = {
 };
 
 export const errMsg = (err) => (err?.message === 'network' ? 'Интернет байланышы жок' : err?.message || 'Ката');
+
+// Сүрөт: файл жүктөө (Cloudinary) же шилтеме коюу, алдын ала көрүү жана алып салуу
+export function ImageInput({ label, value, onChange, compact = false }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const pick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) { setErr('Файл 5 МБдан чоң болбосун'); return; }
+    setBusy(true);
+    setErr('');
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/meldesh/admin/upload', { method: 'POST', body: fd, credentials: 'same-origin' });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.data?.url) throw new Error(json?.message || 'Сүрөт жүктөлгөн жок');
+      onChange(json.data.url);
+    } catch (error) {
+      setErr(error.message === 'Failed to fetch' ? 'Интернет байланышы жок' : error.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="field">
+      {label && <span className="text-sm font-medium text-muted">{label}</span>}
+      {value && (
+        <div className="relative w-fit">
+          <img src={value} alt="" className={`${compact ? 'max-h-40' : 'max-h-56'} rounded-xl border border-line bg-white object-contain`} />
+          <button
+            type="button" onClick={() => onChange('')} aria-label="Сүрөттү алып салуу"
+            className="absolute -top-2 -right-2 grid size-8 place-items-center rounded-full bg-danger text-lg font-bold leading-none text-white shadow"
+          >
+            ×
+          </button>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <label className={`btn btn-sm btn-ghost ${busy ? 'pointer-events-none opacity-60' : ''}`}>
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={pick} disabled={busy} />
+          {busy ? 'Жүктөлүүдө…' : value ? 'Башка сүрөт' : 'Сүрөт жүктөө'}
+        </label>
+        <input
+          className="input input-sm min-w-0 flex-1" type="url" placeholder="же шилтеме: https://…"
+          value={value || ''} onChange={(e) => onChange(e.target.value.trim())}
+        />
+      </div>
+      {err && <span className="text-sm text-danger" role="alert">{err}</span>}
+    </div>
+  );
+}
+
+export const GRADES = Array.from({ length: 11 }, (_, i) => i + 1);
+
+export function GradeFilter({ value, onChange }) {
+  return (
+    <select className="input input-sm w-auto" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Класс">
+      <option value="">Бардык класстар</option>
+      {GRADES.map((g) => <option key={g} value={g}>{g}-класс</option>)}
+    </select>
+  );
+}

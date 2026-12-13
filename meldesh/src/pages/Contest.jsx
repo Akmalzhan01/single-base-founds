@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, CircleCheck, Trophy, Users } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
@@ -7,11 +7,35 @@ import { useAuth } from '../lib/auth';
 import { useLoad } from '../lib/useLoad';
 import { contestTone } from '../lib/contest';
 import { ErrorBox, FormError, Loading, Pill, Spinner } from '../components/ui';
-import StageRoute from '../components/StageRoute';
+import StageRoute, { CertificateLink } from '../components/StageRoute';
 import NotFound from './NotFound';
+
+export function OverallCard({ c }) {
+  const { t, lang } = useI18n();
+  const o = c.overall;
+  if (!o) return null;
+  return (
+    <div className="rise panel flex flex-wrap items-center gap-4 border-felt bg-felt-tint/60 p-4 shadow-[0_5px_0_var(--color-felt-dark)]">
+      <span className="grid size-16 flex-none place-items-center rounded-full bg-sun text-2xl font-black text-pine shadow-[0_4px_0_var(--color-sun-dark)] tnum">
+        {o.rank}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[14px] font-extrabold text-felt-ink">{t('contest.overall')}</p>
+        <p className="text-[1.25rem] font-black leading-tight">
+          {o.rankGrade ? t('contest.overallPlaceGrade', { rank: o.rank, g: o.rankGrade }) : t('contest.overallPlace', { rank: o.rank })}
+        </p>
+        <p className="font-bold text-muted tnum">{o.score}/{o.maxScore}</p>
+      </div>
+      {c.finished && c.certificates && (
+        <CertificateLink href={`/api/meldesh/contests/${c._id}/certificate?lang=${lang}`} winner={o.rank <= 3} overall />
+      )}
+    </div>
+  );
+}
 
 export default function Contest() {
   const { id } = useParams();
+  const [params, setParams] = useSearchParams();
   const { t, to, lang, errText } = useI18n();
   const { me } = useAuth();
   const navigate = useNavigate();
@@ -22,14 +46,9 @@ export default function Contest() {
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState('');
 
-  if (error?.status === 404) return <NotFound />;
-  if (loading && !c) return <Loading />;
-  if (error && !c) return <div className="wrap py-10"><ErrorBox text={errText(error)} onRetry={reload} retryLabel={t('common.retry')} /></div>;
-
-  const st = contestTone(c);
   const join = async () => {
     if (!me) {
-      navigate(`${to('/register')}?next=${encodeURIComponent(to(`/c/${id}`))}`);
+      navigate(`${to('/register')}?next=${encodeURIComponent(`${to(`/c/${id}`)}?join=1`)}`);
       return;
     }
     setJoining(true);
@@ -44,35 +63,52 @@ export default function Contest() {
     }
   };
 
+  // Катталуудан кайтып келгенде мелдешке өзү кошулат (балага бир кадам аз)
+  const autoJoined = useRef(false);
+  useEffect(() => {
+    if (params.get('join') && me && c && !c.registered && c.registrationOpen && !autoJoined.current) {
+      autoJoined.current = true;
+      setParams({}, { replace: true });
+      join();
+    }
+  }, [params, me, c]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (error?.status === 404) return <NotFound />;
+  if (loading && !c) return <Loading />;
+  if (error && !c) return <div className="wrap py-10"><ErrorBox text={errText(error)} onRetry={reload} retryLabel={t('common.retry')} /></div>;
+
+  const st = contestTone(c);
+
   return (
-    <article className="wrap pt-6">
-      <Link to={to('/')} className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-muted no-underline hover:text-ink">
-        <ArrowLeft className="size-4" aria-hidden />{t('contest.back')}
+    <article className="wrap pt-5">
+      <Link to={to('/')} className="inline-flex min-h-10 items-center gap-1.5 font-extrabold text-sky-dark no-underline hover:text-ink">
+        <ArrowLeft className="size-5" aria-hidden />{t('contest.back')}
       </Link>
 
-      {c.image && <img src={c.image} alt="" className="mt-3 aspect-[2/1] w-full rounded-2xl object-cover" />}
+      {c.image && <img src={c.image} alt="" className="rise mt-3 aspect-[2/1] w-full rounded-[24px] object-cover" />}
 
       <header className="mt-4">
         <Pill tone={st.tone}>{t(st.key)}</Pill>
-        <h1 className="mt-3 text-[2.1rem] leading-[1.1] sm:text-[2.6rem]">{c.title}</h1>
-        <p className="mt-3 flex items-center gap-1.5 text-sm text-muted">
-          <Users className="size-4" aria-hidden />{t('contest.participants', { n: c.participants })}
+        <h1 className="rise mt-3 text-[2.3rem] sm:text-[2.8rem]">{c.title}</h1>
+        <p className="mt-2 flex items-center gap-1.5 font-bold text-muted">
+          <Users className="size-5 text-felt" aria-hidden />{t('contest.participants', { n: c.participants })}
         </p>
-        {c.description && <div className="mt-4 whitespace-pre-line text-[17px] leading-relaxed">{c.description}</div>}
+        {c.description && <div className="mt-4 whitespace-pre-line text-[1.1rem] leading-relaxed">{c.description}</div>}
       </header>
 
-      <div className="mt-6 grid gap-3">
+      <div className="mt-6 grid gap-4">
+        <OverallCard c={c} />
         {c.registered ? (
-          <p className="flex items-center gap-2 rounded-2xl bg-felt-tint px-4 py-3 font-medium text-felt-ink">
-            <CircleCheck className="size-5 flex-none" aria-hidden />{t('contest.joined')}
+          <p className="flex items-center gap-2 rounded-[20px] bg-felt-tint px-4 py-3 font-extrabold text-felt-ink">
+            <CircleCheck className="size-6 flex-none" aria-hidden />{t('contest.joined')}
           </p>
         ) : c.registrationOpen ? (
-          <button type="button" className="btn btn-primary w-full text-[17px]" onClick={join} disabled={joining}>
+          <button type="button" className="btn btn-primary w-full text-[1.15rem]" onClick={join} disabled={joining}>
             {joining && <Spinner />}
             {me ? t('contest.join') : t('contest.signupToJoin')}
           </button>
         ) : (
-          <p className="rounded-2xl border border-line bg-white px-4 py-3 text-muted">{t('contest.closed')}</p>
+          <p className="rounded-[20px] border-2 border-line bg-white px-4 py-3 font-bold text-muted">{t('contest.closed')}</p>
         )}
         <FormError text={joinError} />
         <Link to={to(`/c/${id}/rating`)} className="btn btn-ghost w-full">
@@ -81,8 +117,13 @@ export default function Contest() {
       </div>
 
       <section className="mt-10">
-        <h2 className="mb-5 text-2xl">{t('contest.route')}</h2>
-        {c.stages.length ? <StageRoute stages={c.stages} /> : <p className="text-muted">{t('contest.noStages')}</p>}
+        <h2 className="text-[1.9rem]">{t('contest.route')}</h2>
+        <p className="mt-1 font-bold text-muted">{t('contest.routeLead')}</p>
+        <div className="mt-2">
+          {c.stages.length
+            ? <StageRoute stages={c.stages} groupByGrade={c.groupByGrade} certificates={c.certificates} />
+            : <p className="mt-4 text-muted">{t('contest.noStages')}</p>}
+        </div>
       </section>
     </article>
   );

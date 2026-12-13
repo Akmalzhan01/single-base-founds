@@ -1,33 +1,40 @@
 import { Link } from 'react-router-dom';
-import { CalendarDays, Flag, Users } from 'lucide-react';
+import { Award, CalendarDays, Flag, PencilLine, UserPlus, Users } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useLoad } from '../lib/useLoad';
 import { contestTone } from '../lib/contest';
 import { fmtDate } from '../lib/format';
 import { ErrorBox, Loading, Pill } from '../components/ui';
+import Scene from '../components/Scene';
 
-function ContestCard({ c }) {
+const STEPS = [
+  { key: 'home.how1', icon: UserPlus, bg: 'bg-sky-tint', fg: 'text-sky-dark' },
+  { key: 'home.how2', icon: PencilLine, bg: 'bg-sun-tint', fg: 'text-saffron-dark' },
+  { key: 'home.how3', icon: Award, bg: 'bg-felt-tint', fg: 'text-felt-ink' },
+];
+
+const EDGE = { live: 'border-sun shadow-[0_6px_0_var(--color-sun-dark)]', open: 'shadow-[0_6px_0_var(--color-line)]', soon: 'shadow-[0_6px_0_var(--color-line)]', done: 'shadow-[0_6px_0_var(--color-line)] opacity-90' };
+
+function ContestCard({ c, i }) {
   const { t, to, lang } = useI18n();
   const st = contestTone(c);
   return (
     <Link
       to={to(`/c/${c._id}`)}
-      className={`panel group block overflow-hidden text-ink no-underline transition-colors hover:border-felt-ink ${st.tone === 'live' ? 'border-saffron ring-1 ring-saffron' : ''}`}
+      style={{ animationDelay: `${0.1 + i * 0.07}s` }}
+      className={`rise panel group block overflow-hidden text-ink no-underline transition-transform duration-150 hover:-translate-y-1 active:translate-y-0.5 ${EDGE[st.tone]}`}
     >
       {c.image && <img src={c.image} alt="" className="aspect-[2/1] w-full object-cover" loading="lazy" />}
       <div className="p-5">
         <Pill tone={st.tone}>{t(st.key)}</Pill>
-        <h2 className="mt-3 text-[1.45rem] leading-tight group-hover:text-felt-ink">{c.title}</h2>
-        <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+        <h3 className="mt-3 text-[1.55rem] group-hover:text-felt-ink">{c.title}</h3>
+        <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-[15px] font-bold text-muted">
           {c.startsAt && (
-            <li className="flex items-center gap-1.5">
-              <CalendarDays className="size-4" aria-hidden />
-              {fmtDate(c.startsAt, lang)}
-            </li>
+            <li className="flex items-center gap-1.5"><CalendarDays className="size-4 text-sky" aria-hidden />{fmtDate(c.startsAt, lang)}</li>
           )}
-          <li className="flex items-center gap-1.5"><Flag className="size-4" aria-hidden />{t('contest.stages', { n: c.stageCount })}</li>
-          <li className="flex items-center gap-1.5"><Users className="size-4" aria-hidden />{t('contest.participants', { n: c.participants })}</li>
+          <li className="flex items-center gap-1.5"><Flag className="size-4 text-berry" aria-hidden />{t('contest.stages', { n: c.stageCount })}</li>
+          <li className="flex items-center gap-1.5"><Users className="size-4 text-felt" aria-hidden />{t('contest.participants', { n: c.participants })}</li>
         </ul>
       </div>
     </Link>
@@ -42,26 +49,31 @@ export default function Home() {
 
   return (
     <>
-      <section className="wrap pt-10 pb-8">
-        <h1 className="text-[2.4rem] leading-[1.08] sm:text-5xl">{t('home.title')}</h1>
-        <p className="mt-4 max-w-[34rem] text-lg text-muted">{t('home.lead')}</p>
-        <ol className="mt-7 grid gap-3">
-          {['home.how1', 'home.how2', 'home.how3'].map((k, i) => (
-            <li key={k} className="flex items-start gap-3">
-              <span className="grid size-7 flex-none place-items-center rounded-full bg-felt-tint text-sm font-bold text-felt-ink">{i + 1}</span>
-              <span className="pt-0.5">{t(k)}</span>
+      <Scene />
+      <section className="wrap pt-8 pb-8">
+        <h1 className="rise text-[2.5rem] sm:text-[3.2rem]">{t('home.title')}</h1>
+        <p className="rise rise-2 mt-3 max-w-[34rem] text-[1.15rem] font-bold text-muted">{t('home.lead')}</p>
+        <ol className="mt-6 grid gap-3 sm:grid-cols-3">
+          {STEPS.map((s, i) => (
+            <li key={s.key} className={`rise rise-${i + 2} flex items-center gap-3 rounded-[20px] p-3 sm:flex-col sm:items-start sm:p-4 ${s.bg}`}>
+              <span className={`relative grid size-12 flex-none place-items-center rounded-2xl bg-white ${s.fg}`}>
+                <s.icon className="size-6" aria-hidden />
+                <span className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full bg-pine text-[13px] font-black text-white">{i + 1}</span>
+              </span>
+              <span className="font-extrabold leading-snug">{t(s.key)}</span>
             </li>
           ))}
         </ol>
       </section>
 
-      <section className="wrap grid gap-4">
+      <section className="wrap grid gap-5">
+        <h2 className="text-[1.9rem]">{t('home.list')}</h2>
         {loading && !data && <Loading />}
         {error && <ErrorBox text={errText(error)} onRetry={reload} retryLabel={t('common.retry')} />}
         {data && !data.length && <p className="panel p-6 text-muted">{t('home.empty')}</p>}
-        {active.map((c) => <ContestCard key={c._id} c={c} />)}
+        {active.map((c, i) => <ContestCard key={c._id} c={c} i={i} />)}
         {past.length > 0 && <h2 className="mt-6 text-2xl">{t('home.past')}</h2>}
-        {past.map((c) => <ContestCard key={c._id} c={c} />)}
+        {past.map((c, i) => <ContestCard key={c._id} c={c} i={active.length + i} />)}
       </section>
     </>
   );

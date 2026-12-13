@@ -8,11 +8,14 @@ import { useLoad } from '../lib/useLoad';
 import { fmtPhone } from '../lib/format';
 import { ErrorBox, Field, FormError, Loading, PasswordInput, Spinner } from '../components/ui';
 import StageRoute from '../components/StageRoute';
+import GradePicker from '../components/GradePicker';
+import Camel from '../components/Camel';
+import { OverallCard } from './Contest';
 
 function Profile() {
   const { t, errText } = useI18n();
   const { me, setMe } = useAuth();
-  const [form, setForm] = useState({ firstName: me.firstName, lastName: me.lastName, currentPassword: '', newPassword: '' });
+  const [form, setForm] = useState({ firstName: me.firstName, lastName: me.lastName, grade: me.grade, currentPassword: '', newPassword: '' });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState({ ok: '', err: '' });
   useEffect(() => { setMsg({ ok: '', err: '' }); }, [form]);
@@ -35,12 +38,13 @@ function Profile() {
 
   return (
     <form onSubmit={submit} className="panel grid gap-4 p-5">
-      <h2 className="text-xl">{t('cabinet.profile')}</h2>
+      <h2 className="text-[1.5rem]">{t('cabinet.profile')}</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t('auth.firstName')}><input className="input" required maxLength={60} value={form.firstName} onChange={set('firstName')} /></Field>
         <Field label={t('auth.lastName')}><input className="input" required maxLength={60} value={form.lastName} onChange={set('lastName')} /></Field>
       </div>
-      <h3 className="mt-2 font-semibold">{t('cabinet.changePassword')}</h3>
+      <GradePicker label={t('auth.grade')} value={form.grade} onChange={(g) => setForm({ ...form, grade: g })} name="profile-grade" />
+      <h3 className="mt-2 text-lg">{t('cabinet.changePassword')}</h3>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t('cabinet.currentPassword')}>
           <PasswordInput autoComplete="current-password" value={form.currentPassword} onChange={set('currentPassword')} showLabel={t('auth.show')} hideLabel={t('auth.hide')} />
@@ -73,17 +77,18 @@ export default function Cabinet() {
     <div className="wrap pt-8">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-[2.1rem] leading-tight">{t('cabinet.hello', { name: me.firstName })}</h1>
-          <p className="mt-1 text-muted">{me.firstName} {me.lastName}</p>
+          <Camel className="rise mb-1 w-20" />
+          <h1 className="rise text-[2.3rem]">{t('cabinet.hello', { name: me.firstName })}</h1>
+          <p className="mt-1 font-bold text-muted">{me.firstName} {me.lastName}{me.grade ? `, ${t('cabinet.gradeLine', { g: me.grade })}` : ''}</p>
           <p className="whitespace-nowrap text-muted tnum">{fmtPhone(me.phone)}</p>
         </div>
-        <button type="button" onClick={logout} className="btn btn-sm btn-ghost mt-1 flex-none">
+        <button type="button" onClick={logout} className="btn btn-sm btn-ghost mt-20 flex-none">
           <LogOut className="size-4" aria-hidden />{t('nav.logout')}
         </button>
       </div>
 
       <section className="mt-8">
-        <h2 className="mb-4 text-2xl">{t('cabinet.myContests')}</h2>
+        <h2 className="mb-4 text-[1.9rem]">{t('cabinet.myContests')}</h2>
         {loading && !data && <Loading />}
         {error && <ErrorBox text={errText(error)} onRetry={reload} retryLabel={t('common.retry')} />}
         {data && !data.contests.length && (
@@ -96,12 +101,15 @@ export default function Cabinet() {
           {data?.contests.map((c) => (
             <div key={c._id} className="panel p-5">
               <div className="mb-5 flex items-start justify-between gap-3">
-                <Link to={to(`/c/${c._id}`)} className="font-display text-xl font-semibold leading-snug text-ink no-underline hover:text-felt-ink">{c.title}</Link>
+                <Link to={to(`/c/${c._id}`)} className="font-display text-[1.35rem] font-black leading-snug text-ink no-underline hover:text-felt-ink">{c.title}</Link>
                 <Link to={to(`/c/${c._id}/rating`)} className="btn btn-sm btn-ghost flex-none" aria-label={t('contest.rating')}>
                   <Trophy className="size-4 text-saffron-dark" aria-hidden /><span className="max-sm:hidden">{t('contest.rating')}</span>
                 </Link>
               </div>
-              {c.stages.length ? <StageRoute stages={c.stages} /> : <p className="text-muted">{t('contest.noStages')}</p>}
+              {c.overall && <div className="mb-4"><OverallCard c={c} /></div>}
+              {c.stages.length
+                ? <StageRoute stages={c.stages} groupByGrade={c.groupByGrade} certificates={c.certificates} />
+                : <p className="text-muted">{t('contest.noStages')}</p>}
             </div>
           ))}
         </div>

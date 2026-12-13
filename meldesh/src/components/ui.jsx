@@ -12,7 +12,7 @@ export function Loading({ label }) {
 
 export function ErrorBox({ text, onRetry, retryLabel }) {
   return (
-    <div className="rounded-2xl border border-[#EBC4C0] bg-danger-tint p-4 text-danger" role="alert">
+    <div className="rounded-2xl border-2 border-[#F2C3CA] bg-danger-tint p-4 text-danger" role="alert">
       <p>{text}</p>
       {onRetry && (
         <button type="button" className="btn btn-sm btn-danger mt-3" onClick={onRetry}>{retryLabel}</button>
@@ -57,18 +57,18 @@ export function Spinner() {
   return <LoaderCircle className="size-4 animate-spin" aria-hidden />;
 }
 
-// Түс белгиси: tone — live | open | soon | done | muted
+// Түс белгиси: tone — live | open | soon | done | danger
 const TONES = {
-  live: 'bg-saffron text-pine',
+  live: 'bg-sun text-pine',
   open: 'bg-felt-tint text-felt-ink',
-  soon: 'bg-white text-muted border border-line',
-  done: 'bg-[#EEF1EE] text-muted',
+  soon: 'bg-sky-tint text-sky-dark',
+  done: 'bg-[#EAF0F3] text-muted',
   danger: 'bg-danger-tint text-danger',
 };
 export function Pill({ tone = 'soon', children }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${TONES[tone]}`}>
-      {tone === 'live' && <span className="size-1.5 rounded-full bg-pine" aria-hidden />}
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[14px] font-extrabold ${TONES[tone]}`}>
+      {tone === 'live' && <span className="size-2 animate-pulse rounded-full bg-berry motion-reduce:animate-none" aria-hidden />}
       {children}
     </span>
   );
@@ -82,7 +82,7 @@ export function Modal({ open, onClose, title, children, labelledBy = 'modal-titl
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
-        className="safe-bottom w-full max-w-md rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl"
+        className="rise safe-bottom w-full max-w-md rounded-t-[28px] bg-white p-6 shadow-xl sm:rounded-[28px]"
         onClick={(e) => e.stopPropagation()}
       >
         {title && <h2 id={labelledBy} className="mb-3 text-xl">{title}</h2>}

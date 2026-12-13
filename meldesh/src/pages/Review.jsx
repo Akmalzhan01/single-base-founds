@@ -5,6 +5,7 @@ import { useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/auth';
 import { useLoad } from '../lib/useLoad';
 import { ErrorBox, Loading } from '../components/ui';
+import { QuestionImage } from './Stage';
 
 export default function Review() {
   const { id } = useParams();
@@ -22,11 +23,11 @@ export default function Review() {
   const r = data.result;
   return (
     <div className="wrap pt-6">
-      <Link to={to(`/c/${data.contest._id}`)} className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-muted no-underline hover:text-ink">
-        <ArrowLeft className="size-4" aria-hidden />{data.contest.title}
+      <Link to={to(`/c/${data.contest._id}`)} className="inline-flex min-h-10 items-center gap-1.5 font-extrabold text-sky-dark no-underline hover:text-ink">
+        <ArrowLeft className="size-5" aria-hidden />{data.contest.title}
       </Link>
-      <h1 className="mt-2 text-[2rem] leading-tight">{data.stage.title}</h1>
-      <p className="mt-2 text-lg tnum">
+      <h1 className="mt-2 text-[2.2rem]">{data.stage.title}</h1>
+      <p className="mt-2 text-lg font-bold tnum">
         <strong className="text-felt-ink">{r.score}/{r.maxScore}</strong>{' '}
         <span className="text-muted">({t('result.correct')}: {r.correctCount}/{r.total})</span>
       </p>
@@ -38,26 +39,27 @@ export default function Review() {
             <li key={q._id} className="panel p-5">
               <div className="flex gap-3">
                 <span
-                  className={`grid size-8 flex-none place-items-center rounded-full ${right ? 'bg-felt-ink text-white' : 'bg-danger-tint text-danger'}`}
+                  className={`grid size-9 flex-none place-items-center rounded-full ${right ? 'bg-felt text-white' : 'bg-danger-tint text-danger'}`}
                   aria-label={right ? t('review.correct') : t('review.yours')}
                 >
                   {right ? <Check className="size-4" strokeWidth={3} /> : <X className="size-4" strokeWidth={3} />}
                 </span>
-                <p className="whitespace-pre-line pt-0.5 font-medium"><span className="text-muted tnum">{i + 1}. </span>{q.text}</p>
+                <p className="whitespace-pre-line pt-0.5 font-extrabold"><span className="text-muted tnum">{i + 1}. </span>{q.text}</p>
               </div>
+              <QuestionImage src={q.image} />
               <ul className="mt-4 grid gap-2">
                 {q.options.map((o) => {
                   const mine = o._id === q.chosen;
                   return (
                     <li
                       key={o._id}
-                      className={`rounded-xl border px-3 py-2 ${
-                        o.correct ? 'border-felt-ink bg-felt-tint' : mine ? 'border-[#EBC4C0] bg-danger-tint' : 'border-line'
+                      className={`rounded-2xl border-2 px-3 py-2 font-bold ${
+                        o.correct ? 'border-felt bg-felt-tint' : mine ? 'border-[#F2C3CA] bg-danger-tint' : 'border-line'
                       }`}
                     >
                       <span className="whitespace-pre-line">{o.text}</span>
                       {(o.correct || mine) && (
-                        <span className={`mt-0.5 block text-xs font-semibold ${o.correct ? 'text-felt-ink' : 'text-danger'}`}>
+                        <span className={`mt-0.5 block text-[13px] font-extrabold ${o.correct ? 'text-felt-ink' : 'text-danger'}`}>
                           {[mine && t('review.yours'), o.correct && t('review.correct')].filter(Boolean).join(', ')}
                         </span>
                       )}

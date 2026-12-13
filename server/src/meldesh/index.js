@@ -1,13 +1,14 @@
-// Мелдеш: meldesh.karavan-ihlas.com
+// Мелдеш: meldesh-test.karavan-ihlas.com (сыноо), кийин meldesh.karavan-ihlas.com
 //  - API: /api/meldesh/...  (катышуучулар) жана /api/meldesh/admin/... (админ)
 //  - Сайт: репонун meldesh/ папкасындагы React колдонмосу (meldesh/dist), домен боюнча ажыратылат.
-// Жергиликтүү текшерүү: http://meldesh.localhost:5000 (адегенде `npm run build --prefix meldesh`)
+// Жергиликтүү текшерүү: http://meldesh-test.localhost:5000 (адегенде `npm run build --prefix meldesh`)
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
 
 const DIST = path.join(__dirname, '../../../meldesh/dist');
-const HOSTS = (process.env.MELDESH_HOSTS || 'meldesh.karavan-ihlas.com,meldesh.localhost')
+const HOSTS = (process.env.MELDESH_HOSTS
+  || 'meldesh-test.karavan-ihlas.com,meldesh.karavan-ihlas.com,meldesh-test.localhost,meldesh.localhost')
   .split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
 
 const api = express.Router();

@@ -7,13 +7,21 @@ const AppError = require('../utils/appError');
 const { Participant, Contest, Stage, Entry, Attempt } = require('./models');
 const auth = require('./auth');
 const svc = require('./service');
+const { renderCertificate } = require('./certificate');
 
 const router = express.Router();
 const loginLimiter = auth.createLimiter({ max: 8, windowMs: 15 * 60 * 1000 });
-const registerLimiter = auth.createLimiter({ max: 10, windowMs: 60 * 60 * 1000 });
+// IP боюнча: мектепте же мобилдик операторда көп бала бир IP'ден чыгат — ошондуктан чек кенен
+const registerLimiter = auth.createLimiter({ max: 60, windowMs: 60 * 60 * 1000 });
 
 const langOf = (req) => (svc.LANGS.includes(req.query.lang) ? req.query.lang : 'ky');
-const meView = (p) => ({ _id: p._id, firstName: p.firstName, lastName: p.lastName, phone: p.phone, createdAt: p.createdAt });
+const meView = (p) => ({
+  _id: p._id, firstName: p.firstName, lastName: p.lastName, phone: p.phone, grade: p.grade || null, createdAt: p.createdAt,
+});
+const gradeOf = (v) => {
+  const g = Math.floor(Number(v));
+  return g >= 1 && g <= 11 ? g : null;
+};
 const cleanName = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 60);
 
 // ---------- Кирүү / катталуу ----------
@@ -25,12 +33,14 @@ router.post('/auth/register', catchAsync(async (req, res, next) => {
   const lastName = cleanName(req.body.lastName);
   const phone = auth.normalizePhone(req.body.phone);
   const password = String(req.body.password || '');
+  const grade = gradeOf(req.body.grade);
   if (!firstName || !lastName) return next(new AppError('name_required', 400));
+  if (!grade) return next(new AppError('grade_required', 400));
   if (!phone) return next(new AppError('bad_phone', 400));
   if (password.length < 6 || password.length > 100) return next(new AppError('weak_password', 400));
   if (await Participant.exists({ phone })) return next(new AppError('phone_taken', 409));
   registerLimiter.hit(ip);
-  const p = await Participant.create({ firstName, lastName, phone, password });
+  const p = await Participant.create({ firstName, lastName, phone, password, grade });
   auth.setAuthCookie(res, 'participant', p);
   res.status(201).json({ success: true, data: meView(p) });
 }));
@@ -66,6 +76,11 @@ router.put('/auth/me', auth.requireParticipant, catchAsync(async (req, res, next
   const lastName = cleanName(req.body.lastName);
   if (firstName) p.firstName = firstName;
   if (lastName) p.lastName = lastName;
+  if (req.body.grade !== undefined) {
+    const grade = gradeOf(req.body.grade);
+    if (!grade) return next(new AppError('grade_required', 400));
+    p.grade = grade;
+  }
   if (req.body.newPassword) {
     const next1 = String(req.body.newPassword);
     if (!(await p.checkPassword(String(req.body.currentPassword || '')))) {
@@ -83,47 +98,54 @@ router.put('/auth/me', auth.requireParticipant, catchAsync(async (req, res, next
 // ---------- Мелдештер ----------
 
 // Катышуучунун ар бир этаптагы абалы
-const myStageStates = async (stages, participantId, registered) => {
-  if (!participantId) return new Map();
-  const attempts = await Attempt.find({ participant: participantId, stage: { $in: stages.map((s) => s._id) } });
+const myStageStates = async (contest, stages, participant, registered) => {
+  if (!participant) return new Map();
+  const attempts = await Attempt.find({ participant: participant._id, stage: { $in: stages.map((s) => s._id) } });
   const byStage = new Map(attempts.map((a) => [String(a.stage), a]));
   const out = new Map();
   for (const stage of stages) {
     let a = byStage.get(String(stage._id));
     if (a && a.status === 'active' && a.deadline < new Date()) a = await svc.finalize(a, stage);
     if (a && a.status === 'finished') {
-      const better = await Attempt.countDocuments({
-        stage: stage._id,
-        status: 'finished',
-        $or: [{ score: { $gt: a.score } }, { score: a.score, durationMs: { $lt: a.durationMs } }],
-      });
       out.set(String(stage._id), {
         state: 'done',
         score: a.score,
         maxScore: a.maxScore,
         correctCount: a.correctCount,
         durationMs: a.durationMs,
-        rank: better + 1,
+        ...(await svc.rankOf(a, contest)),
       });
     } else if (a) {
       out.set(String(stage._id), { state: 'in_progress', deadline: a.deadline });
     } else {
-      const el = await svc.eligibility({ stage, stages, participantId, registered });
+      const el = await svc.eligibility({ stage, stages, participant, registered, contest });
       out.set(String(stage._id), el.ok ? { state: 'available' } : { state: el.reason });
     }
   }
   return out;
 };
 
+// Мелдеш толук бүттүбү (жалпы сертификат үчүн)
+const contestFinished = (contest, stages) =>
+  contest.status === 'archived' || (stages.length > 0 && stages.every((s) => svc.stagePhase(s) === 'ended'));
+
 const contestView = async (contest, lang, participant) => {
   const stages = await svc.contestStages(contest._id);
   const registered = await svc.isRegistered(contest._id, participant?._id);
-  const states = await myStageStates(stages, participant?._id, registered);
+  const states = await myStageStates(contest, stages, participant, registered);
   const participants = await Entry.countDocuments({ contest: contest._id });
+  const finished = contestFinished(contest, stages);
+  let overall = null;
+  if (participant && registered && [...states.values()].some((x) => x.state === 'done')) {
+    overall = await svc.contestRankOf(contest, stages.map((s) => s._id), participant._id, participant.grade);
+    if (overall) overall = { rank: overall.rank, rankGrade: overall.rankGrade, score: overall.score, maxScore: overall.maxScore, total: overall.total };
+  }
   return {
     ...svc.publicContest(contest, lang),
     participants,
     registered,
+    finished,
+    overall,
     stages: stages.map((s) => ({ ...svc.publicStage(s, lang), my: states.get(String(s._id)) || null })),
   };
 };
@@ -179,20 +201,32 @@ router.get('/contests/:id/ranking', auth.optionalParticipant, catchAsync(async (
   const contest = await svc.loadContest(req.params.id);
   if (!contest) return next(new AppError('not_found', 404));
   const stages = await svc.contestStages(contest._id);
+  const stageIds = stages.map((s) => s._id);
   const stageId = req.query.stage;
+  const grade = gradeOf(req.query.grade) || undefined;
   let rows;
   if (stageId && stageId !== 'overall') {
     const stage = stages.find((s) => String(s._id) === String(stageId));
     if (!stage) return next(new AppError('not_found', 404));
-    rows = await svc.stageRanking(stage._id);
+    rows = await svc.stageRanking(stage._id, { grade });
   } else {
-    rows = await svc.contestRanking(contest._id, stages.map((s) => s._id));
+    rows = await svc.contestRanking(contest._id, stageIds, { grade });
   }
+  // Бул мелдеште жыйынтыгы бар класстар — чыпка үчүн
+  const grades = (await Attempt.distinct('grade', { contest: contest._id, stage: { $in: stageIds }, status: 'finished' }))
+    .filter(Boolean).sort((a, b) => a - b);
   const meId = req.participant ? String(req.participant._id) : null;
-  const mapped = rows.map(({ participant, ...r }) => ({ ...r, me: meId !== null && String(participant) === meId }));
+  // Ачык рейтингде: фамилиянын биринчи тамгасы гана, телефон/ID жок
+  const mapped = rows.map(({ participant, name, shortName, ...r }) => ({
+    ...r,
+    name: shortName,
+    me: meId !== null && String(participant) === meId,
+  }));
   res.json({
     success: true,
     data: {
+      grades,
+      groupByGrade: contest.groupByGrade !== false,
       total: mapped.length,
       rows: mapped.slice(0, 300),
       me: mapped.find((r) => r.me) || null,
@@ -223,7 +257,7 @@ const loadStage = async (id) => {
   return { stage, contest };
 };
 
-const attemptView = (attempt, stage, contest, lang) => {
+const attemptView = async (attempt, stage, contest, lang) => {
   const base = {
     stage: svc.publicStage(stage, lang),
     contest: { _id: contest._id, title: svc.pick(contest.title, lang) },
@@ -241,7 +275,9 @@ const attemptView = (attempt, stage, contest, lang) => {
         correctCount: attempt.correctCount,
         total: attempt.questionIds.length,
         durationMs: attempt.durationMs,
+        ...(await svc.rankOf(attempt, contest)),
       },
+      certificates: contest.certificates !== false,
     };
   }
   return {
@@ -258,7 +294,7 @@ router.get('/stages/:id/attempt', auth.requireParticipant, catchAsync(async (req
   if (!attempt) {
     const stages = await svc.contestStages(contest._id);
     const registered = await svc.isRegistered(contest._id, req.participant._id);
-    const el = await svc.eligibility({ stage, stages, participantId: req.participant._id, registered });
+    const el = await svc.eligibility({ stage, stages, participant: req.participant, registered, contest });
     return res.json({
       success: true,
       data: {
@@ -271,7 +307,7 @@ router.get('/stages/:id/attempt', auth.requireParticipant, catchAsync(async (req
       },
     });
   }
-  res.json({ success: true, data: attemptView(attempt, stage, contest, langOf(req)) });
+  res.json({ success: true, data: await attemptView(attempt, stage, contest, langOf(req)) });
 }));
 
 router.post('/stages/:id/start', auth.requireParticipant, catchAsync(async (req, res, next) => {
@@ -280,7 +316,7 @@ router.post('/stages/:id/start', auth.requireParticipant, catchAsync(async (req,
   if (!attempt) {
     const stages = await svc.contestStages(contest._id);
     const registered = await svc.isRegistered(contest._id, req.participant._id);
-    const el = await svc.eligibility({ stage, stages, participantId: req.participant._id, registered });
+    const el = await svc.eligibility({ stage, stages, participant: req.participant, registered, contest });
     if (!el.ok) return next(new AppError(el.reason, 400));
     if (!stage.questions.length) return next(new AppError('no_questions', 400));
     const now = new Date();
@@ -291,6 +327,7 @@ router.post('/stages/:id/start', auth.requireParticipant, catchAsync(async (req,
         participant: req.participant._id,
         contest: contest._id,
         stage: stage._id,
+        grade: req.participant.grade,
         questionIds: stage.shuffleQuestions ? svc.shuffle(ids, seed) : ids,
         seed,
         startedAt: now,
@@ -302,7 +339,7 @@ router.post('/stages/:id/start', auth.requireParticipant, catchAsync(async (req,
     }
   }
   if (attempt.status === 'active' && attempt.deadline < new Date()) attempt = await svc.finalize(attempt, stage);
-  res.json({ success: true, data: attemptView(attempt, stage, contest, langOf(req)) });
+  res.json({ success: true, data: await attemptView(attempt, stage, contest, langOf(req)) });
 }));
 
 router.put('/stages/:id/answer', auth.requireParticipant, catchAsync(async (req, res, next) => {
@@ -328,7 +365,7 @@ router.post('/stages/:id/finish', auth.requireParticipant, catchAsync(async (req
   let attempt = await Attempt.findOne({ stage: stage._id, participant: req.participant._id });
   if (!attempt) return next(new AppError('not_found', 404));
   attempt = await svc.finalize(attempt, stage);
-  res.json({ success: true, data: attemptView(attempt, stage, contest, langOf(req)) });
+  res.json({ success: true, data: await attemptView(attempt, stage, contest, langOf(req)) });
 }));
 
 // Этап бүткөндөн кийин: туура жооптор жана өз жооптору
@@ -350,12 +387,73 @@ router.get('/stages/:id/review', auth.requireParticipant, catchAsync(async (req,
       questions: attempt.questionIds.map((qid) => byId.get(String(qid))).filter(Boolean).map((q) => ({
         _id: q._id,
         text: q.text,
+        image: q.image || '',
         points: q.points,
         chosen: chosen.get(String(q._id)) || null,
         options: q.options.map((o) => ({ _id: o._id, text: o.text, correct: o.correct })),
       })),
     },
   });
+}));
+
+// ---------- Сертификат / диплом (PDF) ----------
+
+const siteUrl = (req) => `${req.hostname.endsWith('localhost') ? 'http' : 'https'}://${req.hostname}`;
+const sendCertificate = (res, data, filename) => {
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}.pdf"`);
+  renderCertificate(data, res);
+};
+
+// Этап бүткөндөн кийин — ушул этап боюнча
+router.get('/stages/:id/certificate', auth.requireParticipant, catchAsync(async (req, res, next) => {
+  const { stage, contest } = await loadStage(req.params.id);
+  if (contest.certificates === false) return next(new AppError('certificate_closed', 403));
+  if (svc.stagePhase(stage) !== 'ended') return next(new AppError('certificate_later', 403));
+  let attempt = await Attempt.findOne({ stage: stage._id, participant: req.participant._id });
+  if (!attempt) return next(new AppError('not_found', 404));
+  attempt = await svc.finalize(attempt, stage);
+  const lang = langOf(req);
+  const { rank, rankGrade } = await svc.rankOf(attempt, contest);
+  sendCertificate(res, {
+    lang,
+    name: svc.nameOf(req.participant),
+    grade: attempt.grade || req.participant.grade,
+    contest: svc.pick(contest.title, lang),
+    stage: svc.pick(stage.title, lang),
+    rank,
+    rankGrade,
+    score: attempt.score,
+    maxScore: attempt.maxScore,
+    date: stage.endsAt,
+    url: siteUrl(req),
+  }, `meldesh-${stage.order}`);
+}));
+
+// Мелдеш толук бүткөндөн кийин — жалпы жыйынтык боюнча
+router.get('/contests/:id/certificate', auth.requireParticipant, catchAsync(async (req, res, next) => {
+  const contest = await svc.loadContest(req.params.id);
+  if (!contest) return next(new AppError('not_found', 404));
+  if (contest.certificates === false) return next(new AppError('certificate_closed', 403));
+  const stages = await svc.contestStages(contest._id);
+  if (!contestFinished(contest, stages)) return next(new AppError('certificate_later', 403));
+  const mine = await svc.contestRankOf(contest, stages.map((s) => s._id), req.participant._id, req.participant.grade);
+  if (!mine) return next(new AppError('not_found', 404));
+  const lang = langOf(req);
+  const last = stages.reduce((m, s) => (s.endsAt > m ? s.endsAt : m), stages[0]?.endsAt || new Date());
+  sendCertificate(res, {
+    lang,
+    name: svc.nameOf(req.participant),
+    grade: req.participant.grade,
+    contest: svc.pick(contest.title, lang),
+    stage: null,
+    rank: mine.rank,
+    rankGrade: mine.rankGrade,
+    score: mine.score,
+    maxScore: mine.maxScore,
+    date: last,
+    url: siteUrl(req),
+  }, 'meldesh-sertifikat');
 }));
 
 module.exports = router;

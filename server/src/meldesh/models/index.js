@@ -1,4 +1,4 @@
-// Мелдеш (meldesh.karavan-ihlas.com) — онлайн тест-мелдештердин маалымат модели.
+// Мелдеш (meldesh-test.karavan-ihlas.com) — балдар үчүн онлайн тест-мелдештердин маалымат модели.
 // Бардык коллекциялар `meldesh_` префикси менен — FundsDB'нин коллекцияларынан өзүнчө.
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
@@ -28,6 +28,7 @@ const participantSchema = new Schema({
   firstName: { type: String, required: true, trim: true, maxlength: 60 },
   lastName: { type: String, required: true, trim: true, maxlength: 60 },
   phone: { type: String, required: true, unique: true }, // сандар гана: 996555123456
+  grade: { type: Number, min: 1, max: 11 }, // класс (1–11)
   password: { type: String, required: true, select: false },
   isActive: { type: Boolean, default: true },
   // Сырсөз өзгөргөндө эски токендер жараксыз болот
@@ -53,6 +54,9 @@ const contestSchema = new Schema({
   // draft — көрүнбөйт; published — сайтта; archived — сайтта, бирок катталуу жабык
   status: { type: String, enum: ['draft', 'published', 'archived'], default: 'draft' },
   registrationOpen: { type: Boolean, default: true },
+  // Класстар өзүнчө ранжирленет: орун, кийинки этапка өтүү жана сертификат — ар бир класстын ичинде
+  groupByGrade: { type: Boolean, default: true },
+  certificates: { type: Boolean, default: true },
 }, { timestamps: true });
 
 const optionSchema = new Schema({
@@ -62,6 +66,7 @@ const optionSchema = new Schema({
 
 const questionSchema = new Schema({
   text: { type: String, required: true, trim: true, maxlength: 4000 },
+  image: { type: String, trim: true, default: '' },
   points: { type: Number, default: 1, min: 0, max: 100 },
   options: { type: [optionSchema], validate: [(v) => v.length >= 2 && v.length <= 10, '2–10 жооп болушу керек'] },
 });
@@ -99,6 +104,7 @@ const attemptSchema = new Schema({
   participant: { type: ObjectId, ref: 'MeldeshParticipant', required: true },
   contest: { type: ObjectId, ref: 'MeldeshContest', required: true, index: true },
   stage: { type: ObjectId, ref: 'MeldeshStage', required: true },
+  grade: Number, // катышуучунун классы тест башталган учурда
   questionIds: [ObjectId], // катышуучуга көрсөтүлгөн тартипте
   seed: { type: Number, default: 0 }, // жооптордун тартибин аралаштыруу үчүн
   answers: [answerSchema],
@@ -112,7 +118,7 @@ const attemptSchema = new Schema({
   durationMs: { type: Number, default: 0 },
 }, { timestamps: true });
 attemptSchema.index({ stage: 1, participant: 1 }, { unique: true });
-attemptSchema.index({ stage: 1, status: 1, score: -1, durationMs: 1 });
+attemptSchema.index({ stage: 1, status: 1, grade: 1, score: -1, durationMs: 1 });
 
 module.exports = {
   Participant: mongoose.model('MeldeshParticipant', participantSchema, 'meldesh_participants'),

@@ -4,6 +4,8 @@ import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/auth';
 import { Field, FormError, PasswordInput, Spinner } from '../components/ui';
+import GradePicker from '../components/GradePicker';
+import Camel from '../components/Camel';
 
 // Кирген соң кайтуучу дарек — сайттын ичинде гана
 const safeNext = (v) => (v && v.startsWith('/') && !v.startsWith('//') ? v : null);
@@ -21,9 +23,10 @@ function useAfterAuth() {
 
 function AuthShell({ title, lead, children }) {
   return (
-    <div className="wrap max-w-md pt-10">
-      <h1 className="text-[2.1rem]">{title}</h1>
-      {lead && <p className="mt-2 text-muted">{lead}</p>}
+    <div className="wrap max-w-md pt-8">
+      <Camel className="rise mb-2 w-20" walking={false} />
+      <h1 className="rise text-[2.3rem]">{title}</h1>
+      {lead && <p className="rise rise-2 mt-2 font-bold text-muted">{lead}</p>}
       <div className="mt-6">{children}</div>
     </div>
   );
@@ -70,9 +73,9 @@ export function Login() {
         <FormError text={error} />
         <button type="submit" className="btn btn-primary mt-1" disabled={busy}>{busy && <Spinner />}{t('auth.login')}</button>
       </form>
-      <p className="mt-6 text-center">
+      <p className="mt-6 text-center font-bold">
         {t('auth.noAccount')}{' '}
-        <Link to={`${to('/register')}${next ? `?next=${encodeURIComponent(next)}` : ''}`} className="font-semibold">{t('auth.signup')}</Link>
+        <Link to={`${to('/register')}${next ? `?next=${encodeURIComponent(next)}` : ''}`} className="font-black text-sky-dark">{t('auth.signup')}</Link>
       </p>
       <p className="mt-4 text-center text-sm text-muted">{t('auth.forgot')}</p>
     </AuthShell>
@@ -83,7 +86,7 @@ export function Register() {
   const { t, to, errText } = useI18n();
   const { me, setMe } = useAuth();
   const { next, go } = useAfterAuth();
-  const [form, setForm] = useState({ firstName: '', lastName: '', phone: '', password: '' });
+  const [form, setForm] = useState({ firstName: '', lastName: '', grade: null, phone: '', password: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -114,7 +117,8 @@ export function Register() {
             <input className="input" autoComplete="family-name" required maxLength={60} value={form.lastName} onChange={set('lastName')} />
           </Field>
         </div>
-        <Field label={t('auth.phone')}>
+        <GradePicker label={t('auth.grade')} value={form.grade} onChange={(g) => setForm({ ...form, grade: g })} />
+        <Field label={t('auth.phone')} hint={t('auth.phoneHint')}>
           <input
             className="input tnum" type="tel" inputMode="tel" autoComplete="tel" required placeholder="0555 123 456"
             value={form.phone} onChange={set('phone')}
@@ -129,9 +133,9 @@ export function Register() {
         <FormError text={error} />
         <button type="submit" className="btn btn-primary mt-1" disabled={busy}>{busy && <Spinner />}{t('auth.signup')}</button>
       </form>
-      <p className="mt-6 text-center">
+      <p className="mt-6 text-center font-bold">
         {t('auth.haveAccount')}{' '}
-        <Link to={`${to('/login')}${next ? `?next=${encodeURIComponent(next)}` : ''}`} className="font-semibold">{t('auth.login')}</Link>
+        <Link to={`${to('/login')}${next ? `?next=${encodeURIComponent(next)}` : ''}`} className="font-black text-sky-dark">{t('auth.login')}</Link>
       </p>
     </AuthShell>
   );

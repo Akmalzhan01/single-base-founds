@@ -1,24 +1,35 @@
 @import "tailwindcss";
 
-/* Мелдеш — Караван Ихлас визитка сайтынын түстөрү (шырдак): кийиз-жашыл, карагай, заафаран, ак-боз */
+/* Мелдеш — 7–12 жаштагы балдар үчүн.
+   Фонддун түстөрү (кийиз-жашыл, заафаран, карагай) калат, ага асман, күн жана кызыл бүлдүркөн кошулат.
+   Эң негизги элемент — кербен: башкы беттеги тирүү пейзаж жана этаптардын жолунда баратуучу төө. */
 @theme {
   --color-felt: #009746;
   --color-felt-ink: #007A38;
-  --color-felt-tint: #E3F2E8;
+  --color-felt-dark: #00602D;
+  --color-felt-tint: #E1F5E8;
   --color-pine: #0C3D25;
-  --color-pine-2: #12502F;
-  --color-ink: #12261A;
-  --color-muted: #4F6257;
-  --color-saffron: #E9AB3C;
+  --color-ink: #173326;
+  --color-muted: #557064;
+  --color-sky: #2F8FD8;
+  --color-sky-dark: #1F6FAE;
+  --color-sky-tint: #E4F3FD;
+  --color-sun: #F6B92B;
+  --color-sun-dark: #D08F0B;
+  --color-sun-tint: #FFF4D6;
+  --color-berry: #E2465A;
+  --color-berry-dark: #B42D40;
+  --color-berry-tint: #FDE8EB;
+  --color-saffron: #F6B92B;
   --color-saffron-dark: #B9781A;
-  --color-saffron-tint: #FBF0D9;
-  --color-wool: #F5F7F2;
-  --color-line: #DCE4DD;
-  --color-danger: #B3261E;
-  --color-danger-tint: #FBE9E7;
+  --color-saffron-tint: #FFF4D6;
+  --color-wool: #F1F8FC;
+  --color-line: #D7E6EE;
+  --color-danger: #C9344A;
+  --color-danger-tint: #FDE8EB;
 
-  --font-display: "Literata", Georgia, serif;
-  --font-sans: "Golos Text", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Nunito", ui-rounded, system-ui, sans-serif;
+  --font-sans: "Nunito", ui-rounded, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 @layer base {
@@ -27,84 +38,163 @@
     background: var(--color-wool);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    font-size: 16px;
-    line-height: 1.55;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
   }
-  h1, h2 { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.01em; text-wrap: balance; }
-  :focus-visible { outline: 3px solid var(--color-saffron); outline-offset: 2px; border-radius: 6px; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 900; letter-spacing: -0.01em; text-wrap: balance; line-height: 1.12; }
+  :focus-visible { outline: 3px solid var(--color-sky); outline-offset: 3px; border-radius: 10px; }
   input, select, textarea, button { font: inherit; color: inherit; }
   .tnum { font-variant-numeric: tabular-nums; }
 }
 
 @layer components {
+  /* Оюндагыдай калың баскычтар: басканда ылдый «чөгөт» */
   .btn {
+    --edge: rgba(0, 0, 0, .18);
+    position: relative;
     display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
-    min-height: 48px; padding: 0 1.25rem; border-radius: 12px;
-    font-weight: 600; line-height: 1.2; text-align: center; text-decoration: none;
-    transition: background-color .15s, border-color .15s, color .15s, transform .1s;
+    min-height: 54px; padding: 0 1.4rem; border-radius: 18px;
+    font-weight: 800; line-height: 1.2; text-align: center; text-decoration: none;
+    box-shadow: 0 5px 0 var(--edge);
+    transform: translateY(0);
+    transition: transform .08s ease-out, box-shadow .08s ease-out, background-color .15s, filter .15s;
     cursor: pointer; user-select: none;
   }
-  .btn:active:not(:disabled) { transform: scale(.98); }
+  .btn:hover:not(:disabled) { filter: brightness(1.05); }
+  .btn:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 1px 0 var(--edge); }
   .btn:disabled { opacity: .5; cursor: not-allowed; }
-  .btn-primary { background: var(--color-felt-ink); color: #fff; }
-  .btn-primary:hover:not(:disabled) { background: var(--color-pine-2); }
-  .btn-saffron { background: var(--color-saffron); color: var(--color-pine); }
-  .btn-saffron:hover:not(:disabled) { background: #DDA035; }
-  .btn-ghost { background: #fff; color: var(--color-ink); border: 1px solid var(--color-line); }
-  .btn-ghost:hover:not(:disabled) { border-color: var(--color-muted); }
-  .btn-danger { background: #fff; color: var(--color-danger); border: 1px solid #EBC4C0; }
-  .btn-danger:hover:not(:disabled) { background: var(--color-danger-tint); }
-  .btn-sm { min-height: 36px; padding: 0 .85rem; border-radius: 9px; font-size: .9rem; }
+  .btn-primary { background: var(--color-felt); color: #fff; --edge: var(--color-felt-dark); }
+  .btn-saffron, .btn-sun { background: var(--color-sun); color: var(--color-pine); --edge: var(--color-sun-dark); }
+  .btn-sky { background: var(--color-sky); color: #fff; --edge: var(--color-sky-dark); }
+  .btn-ghost { background: #fff; color: var(--color-ink); --edge: var(--color-line); border: 2px solid var(--color-line); }
+  .btn-danger { background: #fff; color: var(--color-danger); --edge: #F2C3CA; border: 2px solid #F2C3CA; }
+  .btn-sm { min-height: 40px; padding: 0 .9rem; border-radius: 12px; font-size: .92rem; box-shadow: 0 3px 0 var(--edge); }
+  .btn-sm:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--edge); }
 
-  .field { display: grid; gap: .35rem; }
-  .field > span { font-size: .9rem; font-weight: 500; color: var(--color-muted); }
+  .field { display: grid; gap: .4rem; }
+  .field > span { font-size: .95rem; font-weight: 800; color: var(--color-ink); }
   .input {
-    width: 100%; min-height: 48px; padding: .6rem .9rem;
-    background: #fff; border: 1px solid var(--color-line); border-radius: 12px;
-    font-size: 16px; /* iOS масштабдабасын */
+    width: 100%; min-height: 54px; padding: .6rem 1rem;
+    background: #fff; border: 2px solid var(--color-line); border-radius: 16px;
+    font-size: 18px; font-weight: 700;
   }
-  .input:focus { outline: none; border-color: var(--color-felt-ink); box-shadow: 0 0 0 3px var(--color-felt-tint); }
+  .input::placeholder { color: #9AB0BC; font-weight: 600; }
+  .input:focus { outline: none; border-color: var(--color-sky); box-shadow: 0 0 0 4px var(--color-sky-tint); }
   textarea.input { min-height: 96px; resize: vertical; }
-  .input-sm { min-height: 38px; border-radius: 9px; padding: .35rem .7rem; font-size: .95rem; }
+  .input-sm { min-height: 40px; border-radius: 10px; padding: .35rem .7rem; font-size: 1rem; }
 
-  .panel { background: #fff; border: 1px solid var(--color-line); border-radius: 16px; }
+  .panel { background: #fff; border: 2px solid var(--color-line); border-radius: 24px; }
   .wrap { width: min(100% - 2rem, 680px); margin-inline: auto; }
   .wrap-wide { width: min(100% - 2rem, 1120px); margin-inline: auto; }
 }
 
-/* Кербен жолу — этаптар бекеттер катары */
+/* ===== Кербен пейзажы (башкы бет) ===== */
+.scene { position: relative; overflow: hidden; background: linear-gradient(#BFE6FF, #E8F6FF 70%); }
+.scene svg { display: block; width: 100%; height: auto; }
+.cloud { animation: drift linear infinite; }
+.cloud-1 { animation-duration: 48s; }
+.cloud-2 { animation-duration: 70s; animation-delay: -30s; }
+.cloud-3 { animation-duration: 58s; animation-delay: -12s; }
+@keyframes drift { from { transform: translateX(-140px); } to { transform: translateX(560px); } }
+.sun-rays { transform-origin: 340px 46px; animation: spin 40s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.caravan { animation: travel 26s linear infinite; }
+@keyframes travel { from { transform: translateX(-190px); } to { transform: translateX(470px); } }
+.bob { animation: bob .9s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-1.5px); } }
+
+/* Төөнүн буттары: алдыңкы/арткы жуптар каршы кадам шилтейт */
+.leg { transform-box: fill-box; transform-origin: 50% 0; animation: step .9s ease-in-out infinite; }
+.leg-b { animation-delay: -.45s; }
+@keyframes step { 0%, 100% { transform: rotate(14deg); } 50% { transform: rotate(-14deg); } }
+.camel-still .leg, .camel-still.bob, .camel-still .bob { animation: none; }
+
+/* Беттин биринчи ачылышы — бир гана жолу, тартип менен */
+.rise { animation: rise .6s cubic-bezier(.2, .8, .2, 1.1) both; }
+.rise-2 { animation-delay: .08s; }
+.rise-3 { animation-delay: .16s; }
+.rise-4 { animation-delay: .24s; }
+@keyframes rise { from { opacity: 0; transform: translateY(18px) scale(.98); } }
+
+/* ===== Кербен жолу — этаптар бекеттер катары ===== */
 .route { position: relative; }
 .route::before {
-  content: ""; position: absolute; left: 19px; top: 20px; bottom: 20px; width: 2px;
-  background: repeating-linear-gradient(to bottom, var(--color-line) 0 8px, transparent 8px 14px);
+  content: ""; position: absolute; left: 23px; top: 24px; bottom: 24px; width: 6px; border-radius: 6px;
+  background: repeating-linear-gradient(to bottom, #E7D3A8 0 12px, #F3E6C8 12px 20px);
 }
-.route-stop { position: relative; display: grid; grid-template-columns: 40px 1fr; gap: 1rem; }
+.route-stop { position: relative; display: grid; grid-template-columns: 52px 1fr; gap: .9rem; }
 .route-node {
-  position: relative; z-index: 1; width: 40px; height: 40px; border-radius: 999px;
-  display: grid; place-items: center; font-weight: 700; font-variant-numeric: tabular-nums;
-  background: #fff; border: 2px solid var(--color-line); color: var(--color-muted);
+  position: relative; z-index: 1; width: 52px; height: 52px; border-radius: 999px;
+  display: grid; place-items: center; font-weight: 900; font-size: 1.2rem; font-variant-numeric: tabular-nums;
+  background: #fff; border: 3px solid var(--color-line); color: var(--color-muted);
 }
-.route-node[data-tone="done"] { background: var(--color-felt-ink); border-color: var(--color-felt-ink); color: #fff; }
-.route-node[data-tone="open"] { background: var(--color-saffron); border-color: var(--color-saffron); color: var(--color-pine); }
+.route-node[data-tone="done"] { background: var(--color-felt); border-color: var(--color-felt-dark); color: #fff; }
+.route-node[data-tone="open"] { background: var(--color-sun); border-color: var(--color-sun-dark); color: var(--color-pine); }
 .route-node[data-tone="open"]::after {
-  content: ""; position: absolute; inset: -7px; border-radius: inherit; border: 2px solid var(--color-saffron);
-  animation: ping 2.2s ease-out infinite;
+  content: ""; position: absolute; inset: -9px; border-radius: inherit; border: 3px solid var(--color-sun);
+  animation: ping 2s ease-out infinite;
 }
-@keyframes ping { from { opacity: .7; transform: scale(.85); } to { opacity: 0; transform: scale(1.25); } }
-@media (prefers-reduced-motion: reduce) {
-  .route-node[data-tone="open"]::after { animation: none; opacity: .4; }
-  .btn { transition: none; }
+@keyframes ping { from { opacity: .8; transform: scale(.85); } to { opacity: 0; transform: scale(1.3); } }
+
+/* Жолдогу төө: биринчи бекеттен учурдагы бекетке чейин басып барат */
+.route-camel {
+  position: absolute; left: -6px; top: 0; z-index: 2; width: 64px; pointer-events: none;
+  transition: transform 1.6s cubic-bezier(.45, .05, .3, 1);
 }
+.route-camel[data-arrived="true"] .leg, .route-camel[data-arrived="true"] .bob { animation-play-state: paused; }
+
+/* ===== Тест ===== */
+.option { transition: transform .12s ease-out, border-color .15s, background-color .15s; }
+.option:active { transform: scale(.98); }
+.option[data-on="true"] { animation: pop .32s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes pop { 40% { transform: scale(1.035); } }
+.check-pop { animation: checkpop .35s cubic-bezier(.3, 1.8, .5, 1) both; }
+@keyframes checkpop { from { transform: scale(0) rotate(-30deg); } }
+.timer-urgent { animation: urgent 1s ease-in-out infinite; }
+@keyframes urgent { 50% { transform: scale(1.08); } }
+.q-enter { animation: qenter .35s cubic-bezier(.2, .8, .2, 1) both; }
+.q-enter-back { animation: qenterback .35s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes qenter { from { opacity: 0; transform: translateX(40px); } }
+@keyframes qenterback { from { opacity: 0; transform: translateX(-40px); } }
+
+/* Жыйынтык: жылдыздар жана конфетти */
+.star { animation: starpop .5s cubic-bezier(.3, 1.7, .5, 1) both; }
+@keyframes starpop { from { opacity: 0; transform: scale(0) rotate(-60deg); } }
+.confetti { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
+.confetti i {
+  position: absolute; top: -20px; width: 10px; height: 14px; border-radius: 3px;
+  animation: fall linear forwards;
+}
+@keyframes fall { to { transform: translate3d(var(--dx), 110vh, 0) rotate(var(--rot)); } }
 
 /* Кочкор мүйүз тилкеси — шырдактын этеги (визитка сайттагы оймонун өзү) */
 .oimo {
   height: 24px;
   background-color: var(--color-pine);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cg fill='none' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke='%23009746' d='M24 46V25C24 13 12 8 12 17C12 23 19 24 19 19 M24 25C24 13 36 8 36 17C36 23 29 24 29 19'/%3E%3Cpath stroke='%23E9AB3C' d='M0 2V23C0 35 12 40 12 31C12 25 5 24 5 29 M48 2V23C48 35 36 40 36 31C36 25 43 24 43 29'/%3E%3C/g%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cg fill='none' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke='%23009746' d='M24 46V25C24 13 12 8 12 17C12 23 19 24 19 19 M24 25C24 13 36 8 36 17C36 23 29 24 29 19'/%3E%3Cpath stroke='%23F6B92B' d='M0 2V23C0 35 12 40 12 31C12 25 5 24 5 29 M48 2V23C48 35 36 40 36 31C36 25 43 24 43 29'/%3E%3C/g%3E%3C/svg%3E");
   background-size: 24px 24px;
   background-repeat: repeat-x;
 }
 
 .safe-bottom { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .cloud, .sun-rays, .caravan, .bob, .leg, .rise, .route-node[data-tone="open"]::after,
+  .option[data-on="true"], .check-pop, .timer-urgent, .q-enter, .q-enter-back, .star { animation: none !important; }
+  .route-camel { transition: none; }
+  .confetti { display: none; }
+  .btn { transition: none; }
+}
+
+/* Админ панел — чоңдор үчүн: кадимки өлчөм жана жука баскычтар */
+.admin { font-size: 16px; font-weight: 500; }
+.admin .btn { min-height: 46px; border-radius: 12px; box-shadow: 0 3px 0 var(--edge); font-weight: 700; }
+.admin .btn-sm { min-height: 38px; border-radius: 10px; box-shadow: 0 2px 0 var(--edge); }
+.admin .input { min-height: 46px; border-radius: 12px; font-size: 16px; font-weight: 500; }
+.admin .input-sm { min-height: 38px; border-radius: 10px; }
+.admin .panel { border-radius: 16px; border-width: 1px; }
+.admin h1, .admin h2, .admin h3 { font-weight: 800; }

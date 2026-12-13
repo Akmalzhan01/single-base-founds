@@ -6,12 +6,15 @@ const AppError = require('../utils/appError');
 const { Participant, Admin, Contest, Stage, Entry, Attempt } = require('./models');
 const auth = require('./auth');
 const svc = require('./service');
+const upload = require('./upload');
 
 const router = express.Router();
 const loginLimiter = auth.createLimiter({ max: 6, windowMs: 15 * 60 * 1000 });
 
 const adminView = (a) => ({ _id: a._id, name: a.name, login: a.login, role: a.role, isActive: a.isActive, createdAt: a.createdAt });
 const str = (v, max = 20000) => String(v ?? '').trim().slice(0, max);
+// Сүрөт — http(s) шилтемеси гана (Cloudinary же башка сайт), калганы бош
+const imageUrl = (v) => { const u = str(v, 1000); return /^https?:\/\/[^\s"'<>]+$/i.test(u) ? u : ''; };
 const i18nIn = (v) => ({ ky: str(v?.ky), ru: str(v?.ru), en: str(v?.en) });
 const byId = async (Model, id, select) => {
   if (!mongoose.isValidObjectId(id)) throw new AppError('Табылган жок', 404);
@@ -78,14 +81,24 @@ router.get('/stats', catchAsync(async (req, res) => {
   res.json({ success: true, data: { participants, newParticipants, contests, attempts, attemptsToday, openStages } });
 }));
 
+// ---------- Сүрөт жүктөө (Cloudinary) ----------
+
+router.post('/upload', upload.single, catchAsync(async (req, res, next) => {
+  if (!req.file) return next(new AppError('Сүрөт тандалган жок', 400));
+  const url = await upload.toCloud(req.file);
+  res.status(201).json({ success: true, data: { url } });
+}));
+
 // ---------- Мелдештер ----------
 
 const contestIn = (body) => ({
   title: i18nIn(body.title),
   description: i18nIn(body.description),
-  image: str(body.image, 1000),
+  image: imageUrl(body.image),
   status: ['draft', 'published', 'archived'].includes(body.status) ? body.status : 'draft',
   registrationOpen: body.registrationOpen !== false,
+  groupByGrade: body.groupByGrade !== false,
+  certificates: body.certificates !== false,
 });
 
 router.get('/contests', catchAsync(async (req, res) => {
@@ -157,7 +170,7 @@ router.delete('/contests/:id', catchAsync(async (req, res) => {
 router.get('/contests/:id/participants', catchAsync(async (req, res) => {
   const contest = await byId(Contest, req.params.id);
   const entries = await Entry.find({ contest: contest._id }).sort({ createdAt: -1 })
-    .populate('participant', 'firstName lastName phone isActive').lean();
+    .populate('participant', 'firstName lastName phone grade isActive').lean();
   res.json({
     success: true,
     data: entries.filter((e) => e.participant).map((e) => ({ ...e.participant, joinedAt: e.createdAt })),
@@ -213,7 +226,7 @@ const stageIn = (body, existing) => {
       if (options.length > 10) throw new AppError(`${i + 1}-суроодо 10дон ашык жооп`, 400);
       if (!options.some((o) => o.correct)) throw new AppError(`${i + 1}-суроодо туура жооп белгиленген эмес`, 400);
       const points = Number(q.points);
-      return { ...keepId(q._id), text: str(q.text, 4000), points: Number.isFinite(points) ? Math.min(100, Math.max(0, points)) : 1, options };
+      return { ...keepId(q._id), text: str(q.text, 4000), image: imageUrl(q.image), points: Number.isFinite(points) ? Math.min(100, Math.max(0, points)) : 1, options };
     });
   }
   return data;
@@ -227,9 +240,9 @@ router.post('/contests/:id/stages', catchAsync(async (req, res) => {
 
 router.get('/stages/:id', catchAsync(async (req, res) => {
   const stage = await byId(Stage, req.params.id);
-  const contest = await Contest.findById(stage.contest).select('title').lean();
+  const contest = await Contest.findById(stage.contest).select('title groupByGrade').lean();
   const attempts = await Attempt.countDocuments({ stage: stage._id });
-  res.json({ success: true, data: { ...stage.toObject(), contestTitle: contest?.title?.ky || '', attempts } });
+  res.json({ success: true, data: { ...stage.toObject(), contestTitle: contest?.title?.ky || '', groupByGrade: contest?.groupByGrade !== false, attempts } });
 }));
 
 router.put('/stages/:id', catchAsync(async (req, res) => {
@@ -274,9 +287,14 @@ const sendResults = (res, format, filename, rows, header, line) => {
   return res.json({ success: true, data: rows });
 };
 
+const gradeQ = (v) => {
+  const g = Math.floor(Number(v));
+  return g >= 1 && g <= 11 ? g : undefined;
+};
+
 router.get('/stages/:id/results', catchAsync(async (req, res) => {
   const stage = await byId(Stage, req.params.id);
-  const ranked = await phonesOf(await svc.stageRanking(stage._id));
+  const ranked = await phonesOf(await svc.stageRanking(stage._id, { grade: gradeQ(req.query.grade) }));
   const finishedIds = new Set(ranked.map((r) => String(r.participant)));
   // Азыр тест тапшырып жаткандар (али бүтө элек)
   const active = await Attempt.find({ stage: stage._id, status: 'active' }).populate('participant', 'firstName lastName phone').lean();
@@ -285,8 +303,8 @@ router.get('/stages/:id/results', catchAsync(async (req, res) => {
   const rows = ranked.map((r) => ({ ...r, attemptId: attemptOf.get(String(r.participant)) }));
   if (req.query.format === 'csv') {
     return sendResults(res, 'csv', `etap-${stage.order}`, rows,
-      ['Орун', 'Аты-жөнү', 'Телефон', 'Упай', 'Максимум', 'Туура', 'Убакыт'],
-      (r) => [r.rank, r.name, `+${r.phone}`, r.score, r.maxScore, r.correctCount, fmtDuration(r.durationMs)]);
+      ['Орун', 'Аты-жөнү', 'Класс', 'Телефон', 'Упай', 'Максимум', 'Туура', 'Убакыт'],
+      (r) => [r.rank, r.name, r.grade || '', `+${r.phone}`, r.score, r.maxScore, r.correctCount, fmtDuration(r.durationMs)]);
   }
   res.json({
     success: true,
@@ -307,10 +325,10 @@ router.get('/stages/:id/results', catchAsync(async (req, res) => {
 router.get('/contests/:id/results', catchAsync(async (req, res) => {
   const contest = await byId(Contest, req.params.id);
   const stages = await Stage.find({ contest: contest._id }).select('_id').lean();
-  const rows = await phonesOf(await svc.contestRanking(contest._id, stages.map((s) => s._id)));
+  const rows = await phonesOf(await svc.contestRanking(contest._id, stages.map((s) => s._id), { grade: gradeQ(req.query.grade) }));
   return sendResults(res, req.query.format, 'jalpy-reyting', rows,
-    ['Орун', 'Аты-жөнү', 'Телефон', 'Упай', 'Максимум', 'Этаптар', 'Убакыт'],
-    (r) => [r.rank, r.name, `+${r.phone}`, r.score, r.maxScore, r.stages, fmtDuration(r.durationMs)]);
+    ['Орун', 'Аты-жөнү', 'Класс', 'Телефон', 'Упай', 'Максимум', 'Этаптар', 'Убакыт'],
+    (r) => [r.rank, r.name, r.grade || '', `+${r.phone}`, r.score, r.maxScore, r.stages, fmtDuration(r.durationMs)]);
 }));
 
 // Катышуучунун аракетин өчүрүү — техникалык көйгөйдөн кийин кайра тапшыруу үчүн
@@ -360,6 +378,11 @@ router.patch('/participants/:id', catchAsync(async (req, res, next) => {
     if (!phone) return next(new AppError('Телефон туура эмес', 400));
     if (phone !== p.phone && (await Participant.exists({ phone }))) return next(new AppError('Бул телефон менен катышуучу бар', 409));
     p.phone = phone;
+  }
+  if (req.body.grade !== undefined) {
+    const g = gradeQ(req.body.grade);
+    if (!g) return next(new AppError('Классты тандаңыз (1–11)', 400));
+    p.grade = g;
   }
   if (req.body.isActive !== undefined) {
     p.isActive = Boolean(req.body.isActive);

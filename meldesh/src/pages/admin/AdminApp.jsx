@@ -68,7 +68,7 @@ function Shell({ children }) {
   );
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">
+    <div className="admin min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">
       <aside className="sticky top-0 hidden h-dvh flex-col gap-8 bg-pine p-5 lg:flex">
         {brand}
         {nav}

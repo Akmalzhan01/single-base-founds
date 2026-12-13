@@ -135,7 +135,7 @@ const siteSettingsSchema = new mongoose.Schema({
     type: [linkSchema],
     default: () => [
       { label: 'Кызматкерлер үчүн', href: 'https://funds-db.karavan-ihlas.com' },
-      { label: 'Мелдеш', href: 'https://meldesh.karavan-ihlas.com' },
+      { label: 'Мелдеш', href: 'https://meldesh-test.karavan-ihlas.com' },
     ],
   },
 

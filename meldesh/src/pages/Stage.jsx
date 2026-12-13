@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ChevronLeft, ChevronRight, Grid3x3, Trophy, WifiOff, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Clock, Grid3x3, ListChecks, Trophy, WifiOff, X, ZoomIn } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/auth';
@@ -8,6 +8,36 @@ import { useLoad } from '../lib/useLoad';
 import { fmtClock, fmtShort } from '../lib/format';
 import { ErrorBox, FormError, Loading, Modal, Spinner } from '../components/ui';
 import { LangSwitch } from '../components/Layout';
+import Camel from '../components/Camel';
+import { CertificateLink } from '../components/StageRoute';
+import { Confetti, Stars, starsFor, useCountUp } from '../components/Celebrate';
+
+// Ар бир жооп тамгасынын өз түсү — балдарга тандоо оңой
+const TILE = [
+  { chip: 'bg-sky text-white', on: 'border-sky bg-sky-tint shadow-[0_4px_0_var(--color-sky-dark)]' },
+  { chip: 'bg-berry text-white', on: 'border-berry bg-berry-tint shadow-[0_4px_0_var(--color-berry-dark)]' },
+  { chip: 'bg-sun text-pine', on: 'border-sun bg-sun-tint shadow-[0_4px_0_var(--color-sun-dark)]' },
+  { chip: 'bg-felt text-white', on: 'border-felt bg-felt-tint shadow-[0_4px_0_var(--color-felt-dark)]' },
+];
+
+export function QuestionImage({ src }) {
+  const { t } = useI18n();
+  const [big, setBig] = useState(false);
+  if (!src) return null;
+  return (
+    <>
+      <button type="button" onClick={() => setBig(true)} className="group relative mt-4 block w-full overflow-hidden rounded-[20px] border-2 border-line bg-white" aria-label={t('quiz.zoom')}>
+        <img src={src} alt="" className="mx-auto max-h-[42vh] w-auto object-contain" />
+        <span className="absolute right-2 bottom-2 grid size-9 place-items-center rounded-full bg-white/90 text-ink shadow"><ZoomIn className="size-5" aria-hidden /></span>
+      </button>
+      {big && (
+        <button type="button" className="fixed inset-0 z-50 grid place-items-center bg-pine/90 p-3" onClick={() => setBig(false)} aria-label={t('quiz.backToTest')}>
+          <img src={src} alt="" className="max-h-full max-w-full rounded-2xl bg-white object-contain" />
+        </button>
+      )}
+    </>
+  );
+}
 
 const LETTERS = { ky: 'АБВГДЕЖЗИК', ru: 'АБВГДЕЖЗИК', en: 'ABCDEFGHIJ' };
 
@@ -18,14 +48,13 @@ function Shell({ children }) {
 function TopBar({ contest, back }) {
   const { to } = useI18n();
   return (
-    <header className="bg-pine text-white">
-      <div className="wrap flex h-14 items-center gap-3">
-        <Link to={back || to(`/c/${contest._id}`)} className="flex min-w-0 items-center gap-2 text-sm text-white/85 no-underline hover:text-white">
-          <ArrowLeft className="size-4 flex-none" aria-hidden /><span className="truncate">{contest.title}</span>
+    <header className="border-b-2 border-line bg-white">
+      <div className="wrap flex h-16 items-center gap-3">
+        <Link to={back || to(`/c/${contest._id}`)} className="flex min-w-0 items-center gap-2 font-extrabold text-sky-dark no-underline hover:text-ink">
+          <ArrowLeft className="size-5 flex-none" aria-hidden /><span className="truncate">{contest.title}</span>
         </Link>
         <div className="ml-auto"><LangSwitch /></div>
       </div>
-      <div className="oimo" aria-hidden />
     </header>
   );
 }
@@ -50,32 +79,37 @@ function Intro({ data, onStarted }) {
   return (
     <Shell>
       <TopBar contest={data.contest} />
-      <div className="wrap max-w-xl pt-8 pb-12">
-        <p className="font-semibold text-muted">{t('stage.n', { n: s.order })}</p>
-        <h1 className="mt-1 text-[2rem] leading-tight">{s.title}</h1>
-        <p className="mt-2 text-muted tnum">{t('stage.window', { a: fmtShort(s.startsAt, lang), b: fmtShort(s.endsAt, lang) })}</p>
+      <div className="wrap max-w-xl pt-6 pb-12">
+        <Camel className="rise w-24" />
+        <p className="mt-2 font-extrabold text-muted">{t('stage.n', { n: s.order })}</p>
+        <h1 className="rise mt-1 text-[2.3rem]">{s.title}</h1>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-tint px-3 py-1.5 font-extrabold text-sky-dark"><ListChecks className="size-5" aria-hidden />{t('stage.questions', { n: s.questionCount })}</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-berry-tint px-3 py-1.5 font-extrabold text-berry-dark"><Clock className="size-5" aria-hidden />{t('stage.minutes', { n: s.durationMinutes })}</span>
+        </div>
+        <p className="mt-3 font-bold text-muted tnum">{t('stage.window', { a: fmtShort(s.startsAt, lang), b: fmtShort(s.endsAt, lang) })}</p>
         {s.description && <p className="mt-4 whitespace-pre-line">{s.description}</p>}
 
         <section className="panel mt-6 p-5">
-          <h2 className="text-xl">{t('quiz.aboutTitle')}</h2>
-          <ul className="mt-3 grid gap-2.5">
-            {[t('quiz.rule1', { q: s.questionCount }), t('quiz.rule2', { m: s.durationMinutes }), t('quiz.rule3'), t('quiz.rule4')].map((r) => (
-              <li key={r} className="flex gap-2.5">
-                <span className="mt-2.5 size-1.5 flex-none rounded-full bg-felt" aria-hidden />
-                <span>{r}</span>
+          <h2 className="text-[1.4rem]">{t('quiz.aboutTitle')}</h2>
+          <ol className="mt-3 grid gap-3">
+            {[t('quiz.rule1', { q: s.questionCount }), t('quiz.rule2', { m: s.durationMinutes }), t('quiz.rule3'), t('quiz.rule4')].map((r, i) => (
+              <li key={r} className="flex gap-3">
+                <span className={`grid size-8 flex-none place-items-center rounded-full font-black ${TILE[i].chip}`} aria-hidden>{i + 1}</span>
+                <span className="pt-0.5">{r}</span>
               </li>
             ))}
-          </ul>
+          </ol>
         </section>
 
         <div className="mt-6 grid gap-3">
           <FormError text={error} />
           {data.canStart ? (
-            <button type="button" className="btn btn-saffron w-full text-[17px]" onClick={start} disabled={busy}>
+            <button type="button" className="btn btn-sun w-full text-[1.2rem]" onClick={start} disabled={busy}>
               {busy && <Spinner />}{t('quiz.start')}
             </button>
           ) : (
-            <p className="rounded-2xl border border-line bg-white px-4 py-3 text-muted">
+            <p className="rounded-[20px] border-2 border-line bg-white px-4 py-3 font-bold text-muted">
               {data.reason === 'upcoming' ? t('stage.starts', { d: fmtShort(s.startsAt, lang) }) : t(`err.${data.reason}`)}
             </p>
           )}
@@ -86,35 +120,53 @@ function Intro({ data, onStarted }) {
 }
 
 // ---------- Натыйжа ----------
+const MOOD = ['result.low', 'result.ok', 'result.good', 'result.great'];
+
 function Result({ data }) {
-  const { t, to } = useI18n();
+  const { t, to, lang } = useI18n();
   const r = data.result;
   const s = data.stage;
-  const canReview = s.phase === 'ended' && s.showAnswers;
+  const ended = s.phase === 'ended';
+  const canReview = ended && s.showAnswers;
+  const stars = starsFor(r.score, r.maxScore);
+  const shown = useCountUp(r.score);
+  // Конфетти — тест жаңы эле бүткөндө гана (кайра ачканда эмес)
+  const [fresh] = useState(() => Boolean(data.justFinished));
   return (
     <Shell>
+      {fresh && stars > 0 && <Confetti />}
       <TopBar contest={data.contest} />
-      <div className="wrap max-w-xl pt-10 pb-12 text-center">
-        <p className="font-semibold text-muted">{s.title}</p>
-        <h1 className="mt-1 text-[1.9rem]">{t('result.title')}</h1>
-        <p className="mt-6 font-display text-[5.5rem] leading-none font-semibold text-felt-ink tnum">
-          {r.score}<span className="text-[2.4rem] text-muted">/{r.maxScore}</span>
+      <div className="wrap max-w-xl pt-8 pb-12 text-center">
+        <p className="font-extrabold text-muted">{s.title}</p>
+        <h1 className="rise mt-1 text-[2.3rem]">{t('result.title')}</h1>
+        <div className="mt-6"><Stars n={stars} label={`${stars}/3`} /></div>
+        <p className="mt-4 font-display text-[5.5rem] leading-none font-black text-felt-ink tnum" aria-label={`${r.score}/${r.maxScore}`}>
+          {shown}<span className="text-[2.4rem] text-muted">/{r.maxScore}</span>
         </p>
-        <p className="mt-2 text-muted">{t('result.score')}</p>
-        <dl className="panel mt-8 grid grid-cols-2 divide-x divide-line text-center">
+        <p className="mt-1 font-extrabold text-muted">{t('result.score')}</p>
+        <p className="rise rise-3 mx-auto mt-5 max-w-sm rounded-[20px] bg-sun-tint px-4 py-3 text-[1.15rem] font-extrabold text-pine">{t(MOOD[stars])}</p>
+
+        <dl className="panel mt-6 grid grid-cols-2 divide-x-2 divide-line text-center">
           <div className="p-4">
-            <dt className="text-sm text-muted">{t('result.correct')}</dt>
-            <dd className="mt-1 text-2xl font-semibold tnum">{r.correctCount}/{r.total}</dd>
+            <dt className="text-[15px] font-bold text-muted">{t('result.correct')}</dt>
+            <dd className="mt-1 flex items-center justify-center gap-1.5 text-2xl font-black tnum"><Check className="size-6 text-felt" strokeWidth={3} aria-hidden />{r.correctCount}/{r.total}</dd>
           </div>
           <div className="p-4">
-            <dt className="text-sm text-muted">{t('result.time')}</dt>
-            <dd className="mt-1 text-2xl font-semibold tnum">{fmtClock(r.durationMs)}</dd>
+            <dt className="text-[15px] font-bold text-muted">{t('result.time')}</dt>
+            <dd className="mt-1 flex items-center justify-center gap-1.5 text-2xl font-black tnum"><Clock className="size-6 text-sky" aria-hidden />{fmtClock(r.durationMs)}</dd>
           </div>
         </dl>
-        <div className="mt-8 grid gap-3">
+
+        <div className="mt-7 grid gap-3">
+          {ended && data.certificates && r.rank && (
+            <div className="flex justify-center">
+              <CertificateLink href={`/api/meldesh/stages/${s._id}/certificate?lang=${lang}`} winner={r.rank <= 3} />
+            </div>
+          )}
+          {!ended && data.certificates && <p className="text-[15px] font-bold text-muted">{t('result.certLater')}</p>}
           {canReview
-            ? <Link to={to(`/stage/${s._id}/review`)} className="btn btn-primary">{t('result.review')}</Link>
-            : s.showAnswers && <p className="text-sm text-muted">{t('result.reviewLater')}</p>}
+            ? <Link to={to(`/stage/${s._id}/review`)} className="btn btn-sky">{t('result.review')}</Link>
+            : s.showAnswers && <p className="text-[15px] font-bold text-muted">{t('result.reviewLater')}</p>}
           <Link to={`${to(`/c/${data.contest._id}/rating`)}?stage=${s._id}`} className="btn btn-ghost">
             <Trophy className="size-5 text-saffron-dark" aria-hidden />{t('contest.rating')}
           </Link>
@@ -143,6 +195,7 @@ function Quiz({ data, onFinished }) {
   const [confirm, setConfirm] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState('');
+  const [dir, setDir] = useState(1);
 
   // Сервердин убактысы менен шайкештик
   const offset = useMemo(() => new Date(data.serverNow).getTime() - Date.now(), [data.serverNow]);
@@ -217,63 +270,67 @@ function Quiz({ data, onFinished }) {
   const unanswered = total - answeredCount;
   const urgent = left < 60000;
   const isLast = idx === total - 1;
+  const go = (i) => { setDir(i < idx ? -1 : 1); setIdx(i); };
 
   return (
     <div className="flex min-h-dvh flex-col bg-wool">
-      <header className="sticky top-0 z-20 bg-pine text-white">
-        <div className="wrap flex h-14 items-center gap-3">
+      <header className="sticky top-0 z-20 border-b-2 border-line bg-white">
+        <div className="wrap flex h-16 items-center gap-3">
           <Link
             to={to(`/c/${data.contest._id}`)}
-            className="-ml-2 grid size-10 place-items-center rounded-full text-white/80 hover:bg-white/10 hover:text-white"
+            className="-ml-2 grid size-11 place-items-center rounded-full text-muted hover:bg-wool hover:text-ink"
             aria-label={data.contest.title}
             title={t('quiz.leave')}
           >
-            <X className="size-5" aria-hidden />
+            <X className="size-6" aria-hidden />
           </Link>
-          <p className="mr-auto text-sm font-medium text-white/85 tnum">{t('quiz.questionOf', { i: idx + 1, n: total })}</p>
+          <p className="mr-auto font-extrabold text-muted tnum">{t('quiz.questionOf', { i: idx + 1, n: total })}</p>
           <p
-            className={`rounded-full px-3 py-1 text-lg font-bold tnum ${urgent ? 'bg-danger text-white' : 'bg-white/12 text-white'}`}
+            className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-lg font-black tnum ${urgent ? 'timer-urgent bg-berry text-white' : 'bg-sky-tint text-sky-dark'}`}
             aria-label={`${t('quiz.timeLeft')}: ${fmtClock(left)}`}
             role="timer"
           >
-            {fmtClock(left)}
+            <Clock className="size-5" aria-hidden />{fmtClock(left)}
           </p>
         </div>
-        <div className="h-1.5 bg-white/10">
-          <div className="h-full bg-saffron transition-[width] duration-300" style={{ width: `${(answeredCount / total) * 100}%` }} />
+        <div className="h-2 bg-wool">
+          <div className="h-full rounded-r-full bg-felt transition-[width] duration-500" style={{ width: `${(answeredCount / total) * 100}%` }} />
         </div>
       </header>
 
       {saveFailed && (
-        <p className="flex items-center gap-2 bg-danger-tint px-4 py-2 text-sm text-danger" role="alert">
+        <p className="flex items-center gap-2 bg-danger-tint px-4 py-2 text-[15px] font-bold text-danger" role="alert">
           <WifiOff className="size-4 flex-none" aria-hidden />{t('quiz.saveError')}
         </p>
       )}
 
       <main className="wrap flex-1 pt-6 pb-36">
-        <fieldset key={q._id}>
+        <fieldset key={q._id} className={dir < 0 ? 'q-enter-back' : 'q-enter'}>
           <legend className="w-full">
-            <span className="block whitespace-pre-line text-[1.3rem] font-medium leading-snug">{q.text}</span>
-            {q.points !== 1 && <span className="mt-2 block text-sm text-muted">{t('quiz.points', { n: q.points })}</span>}
+            <span className="block whitespace-pre-line text-[1.45rem] font-extrabold leading-snug">{q.text}</span>
+            {q.points !== 1 && <span className="mt-2 inline-block rounded-full bg-sun-tint px-3 py-0.5 text-[15px] font-extrabold text-saffron-dark">{t('quiz.points', { n: q.points })}</span>}
           </legend>
+          <QuestionImage src={q.image} />
           <div className="mt-6 grid gap-3">
             {q.options.map((o, i) => {
               const on = answers[q._id] === o._id;
+              const tile = TILE[i % TILE.length];
               return (
                 <label
                   key={o._id}
-                  className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border-2 bg-white px-4 py-3 transition-colors ${
-                    on ? 'border-felt-ink bg-felt-tint' : 'border-line hover:border-muted'
+                  data-on={on}
+                  className={`option flex min-h-16 cursor-pointer items-center gap-3 rounded-[20px] border-2 bg-white px-4 py-3 ${
+                    on ? tile.on : 'border-line shadow-[0_4px_0_var(--color-line)] hover:border-[#B5CBD7]'
                   }`}
                 >
                   <input
                     type="radio" name={`q-${q._id}`} className="sr-only" checked={on}
                     onChange={() => choose(q._id, o._id)} disabled={left <= 0}
                   />
-                  <span className={`grid size-8 flex-none place-items-center rounded-full text-sm font-bold ${on ? 'bg-felt-ink text-white' : 'bg-wool text-muted'}`}>
-                    {letters[i]}
+                  <span className={`grid size-10 flex-none place-items-center rounded-xl text-[1.1rem] font-black ${tile.chip}`}>
+                    {on ? <Check className="check-pop size-6" strokeWidth={3.5} aria-hidden /> : letters[i]}
                   </span>
-                  <span className="whitespace-pre-line text-[17px] leading-snug">{o.text}</span>
+                  <span className="whitespace-pre-line text-[1.1rem] font-bold leading-snug">{o.text}</span>
                 </label>
               );
             })}
@@ -281,18 +338,18 @@ function Quiz({ data, onFinished }) {
         </fieldset>
       </main>
 
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 pt-3 backdrop-blur">
+      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t-2 border-line bg-white/95 pt-3 backdrop-blur">
         <div className="wrap grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-          <button type="button" className="btn btn-ghost" onClick={() => setIdx((i) => Math.max(0, i - 1))} disabled={idx === 0}>
+          <button type="button" className="btn btn-ghost" onClick={() => go(Math.max(0, idx - 1))} disabled={idx === 0}>
             <ChevronLeft className="size-5" aria-hidden />{t('quiz.prev')}
           </button>
           <button type="button" className="btn btn-ghost px-3" onClick={() => setShowMap(true)} aria-label={t('quiz.map')}>
             <Grid3x3 className="size-5" aria-hidden />
           </button>
           {isLast ? (
-            <button type="button" className="btn btn-saffron" onClick={() => setConfirm(true)}>{t('quiz.finish')}</button>
+            <button type="button" className="btn btn-sun" onClick={() => setConfirm(true)}>{t('quiz.finish')}</button>
           ) : (
-            <button type="button" className="btn btn-primary" onClick={() => setIdx((i) => Math.min(total - 1, i + 1))}>
+            <button type="button" className="btn btn-primary" onClick={() => go(Math.min(total - 1, idx + 1))}>
               {t('quiz.next')}<ChevronRight className="size-5" aria-hidden />
             </button>
           )}
@@ -305,18 +362,18 @@ function Quiz({ data, onFinished }) {
             <button
               key={x._id}
               type="button"
-              onClick={() => { setIdx(i); setShowMap(false); }}
+              onClick={() => { go(i); setShowMap(false); }}
               aria-current={i === idx ? 'step' : undefined}
-              className={`aspect-square rounded-xl text-[15px] font-semibold tnum ${
-                answers[x._id] ? 'bg-felt-ink text-white' : 'border border-line bg-white text-muted'
-              } ${i === idx ? 'ring-2 ring-saffron ring-offset-2' : ''}`}
+              className={`aspect-square rounded-xl text-[16px] font-black tnum ${
+                answers[x._id] ? 'bg-felt text-white shadow-[0_3px_0_var(--color-felt-dark)]' : 'border-2 border-line bg-white text-muted'
+              } ${i === idx ? 'ring-3 ring-sun ring-offset-2' : ''}`}
             >
               {i + 1}
             </button>
           ))}
         </div>
         <div className="mt-5 grid gap-2">
-          <button type="button" className="btn btn-saffron" onClick={() => { setShowMap(false); setConfirm(true); }}>{t('quiz.finish')}</button>
+          <button type="button" className="btn btn-sun" onClick={() => { setShowMap(false); setConfirm(true); }}>{t('quiz.finish')}</button>
           <button type="button" className="btn btn-ghost" onClick={() => setShowMap(false)}>
             <X className="size-4" aria-hidden />{t('quiz.backToTest')}
           </button>
@@ -324,10 +381,10 @@ function Quiz({ data, onFinished }) {
       </Modal>
 
       <Modal open={confirm || (left <= 0 && Boolean(finishError))} onClose={() => !finishing && setConfirm(false)} title={t('quiz.confirmTitle')} labelledBy="confirm-title">
-        <p className="text-muted">{unanswered ? t('quiz.unanswered', { n: unanswered }) : t('quiz.allAnswered')}</p>
+        <p className="font-bold text-muted">{unanswered ? t('quiz.unanswered', { n: unanswered }) : t('quiz.allAnswered')}</p>
         <div className="mt-3"><FormError text={finishError} /></div>
         <div className="mt-5 grid gap-2">
-          <button type="button" className="btn btn-saffron" onClick={finish} disabled={finishing}>
+          <button type="button" className="btn btn-sun" onClick={finish} disabled={finishing}>
             {finishing && <Spinner />}{t('quiz.confirmFinish')}
           </button>
           {left > 0 && (
@@ -362,6 +419,6 @@ export default function Stage() {
   }
   if (!data) return <Shell><Loading /></Shell>;
   if (data.status === 'none') return <Intro data={data} onStarted={setData} />;
-  if (data.status === 'active') return <Quiz data={data} onFinished={setData} />;
+  if (data.status === 'active') return <Quiz data={data} onFinished={(d) => setData({ ...d, justFinished: true })} />;
   return <Result data={data} />;
 }
