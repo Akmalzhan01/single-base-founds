@@ -3,10 +3,10 @@ import { adminApi } from '../../lib/api';
 import { useLoad } from '../../lib/useLoad';
 import { fmtDate, fmtPhone } from '../../lib/format';
 import { ErrorBox, Field, FormError, Loading, Modal, Spinner } from '../../components/ui';
-import { GRADES, PageHead, errMsg } from './adminUi';
+import { PageHead, errMsg } from './adminUi';
 
 function EditModal({ p, onClose, onSaved }) {
-  const [form, setForm] = useState({ firstName: p.firstName, lastName: p.lastName, phone: p.phone, grade: p.grade || '', password: '' });
+  const [form, setForm] = useState({ firstName: p.firstName, lastName: p.lastName, phone: p.phone, birthDate: p.birthDate ? String(p.birthDate).slice(0, 10) : '', password: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const save = async (e) => {
@@ -14,7 +14,7 @@ function EditModal({ p, onClose, onSaved }) {
     setBusy(true);
     setError('');
     try {
-      await adminApi(`/participants/${p._id}`, { method: 'PATCH', body: { firstName: form.firstName, lastName: form.lastName, phone: form.phone, ...(form.grade ? { grade: Number(form.grade) } : {}) } });
+      await adminApi(`/participants/${p._id}`, { method: 'PATCH', body: { firstName: form.firstName, lastName: form.lastName, phone: form.phone, ...(form.birthDate ? { birthDate: form.birthDate } : {}) } });
       if (form.password) await adminApi(`/participants/${p._id}/password`, { method: 'POST', body: { password: form.password } });
       onSaved();
     } catch (err) {
@@ -29,13 +29,10 @@ function EditModal({ p, onClose, onSaved }) {
           <Field label="Аты"><input className="input" required value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} /></Field>
           <Field label="Фамилиясы"><input className="input" required value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></Field>
         </div>
-        <div className="grid grid-cols-[1fr_8rem] gap-3">
+        <div className="grid grid-cols-[1fr_10.5rem] gap-3">
           <Field label="Телефон"><input className="input tnum" type="tel" required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
-          <Field label="Класс">
-            <select className="input" value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })}>
-              {!form.grade && <option value="">—</option>}
-              {GRADES.map((g) => <option key={g} value={g}>{g}</option>)}
-            </select>
+          <Field label="Туулган күнү">
+            <input className="input" type="date" value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })} />
           </Field>
         </div>
         <Field label="Жаңы сырсөз" hint="Катышуучу сырсөзүн унутса. Бош калтырсаңыз өзгөрбөйт.">
@@ -88,7 +85,7 @@ export default function Participants() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-line text-muted">
                 <tr>
-                  <th className="px-4 py-2 font-medium">Аты-жөнү</th><th className="px-4 py-2 font-medium">Класс</th><th className="px-4 py-2 font-medium">Телефон</th>
+                  <th className="px-4 py-2 font-medium">Аты-жөнү</th><th className="px-4 py-2 font-medium">Жашы</th><th className="px-4 py-2 font-medium">Телефон</th>
                   <th className="px-4 py-2 font-medium">Мелдеш</th><th className="px-4 py-2 font-medium">Катталды</th><th />
                 </tr>
               </thead>
@@ -96,7 +93,7 @@ export default function Participants() {
                 {data.data.map((p) => (
                   <tr key={p._id} className={p.isActive ? '' : 'bg-danger-tint/50'}>
                     <td className="px-4 py-2">{p.firstName} {p.lastName}{!p.isActive && <span className="ml-2 text-danger">(бөгөттөлгөн)</span>}</td>
-                    <td className="px-4 py-2 tnum">{p.grade || '—'}</td>
+                    <td className="px-4 py-2 tnum">{p.age ?? '—'}</td>
                     <td className="px-4 py-2 whitespace-nowrap tnum"><a href={`tel:+${p.phone}`}>{fmtPhone(p.phone)}</a></td>
                     <td className="px-4 py-2 tnum">{p.contests}</td>
                     <td className="px-4 py-2 whitespace-nowrap text-muted">{fmtDate(p.createdAt)}</td>

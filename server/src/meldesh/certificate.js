@@ -5,6 +5,7 @@ const PDFDocument = require('pdfkit');
 
 const FONT = path.join(__dirname, '../assets/fonts/arial.ttf');
 const FONT_BOLD = path.join(__dirname, '../assets/fonts/arialbd.ttf');
+const LOGO = path.join(__dirname, '../assets/karavan-logo.png');
 
 const C = {
   felt: '#009746',
@@ -29,9 +30,9 @@ const T = {
     diploma: 'ДИПЛОМ',
     cert: 'СЕРТИФИКАТ',
     awarded: 'ыйгарылат',
-    grade: (g) => `${g}-класстын окуучусу`,
+    age: (a) => `${a} жаш`,
     place: 'орун',
-    scope: (g) => (g ? ` ${g}-класстар арасында` : ''),
+    scope: (g) => (g ? ` ${g}\u00A0жаштагылар арасында` : ''),
     stageWin: ({ contest, stage, rank, g }) => `«${contest}» мелдешинин «${stage}» этабында${T.ky.scope(g)} ${rank}-орунду ээлегени үчүн`,
     stageCert: ({ contest, stage, score, max }) => `«${contest}» мелдешинин «${stage}» этабына катышып, ${max} упайдан ${score} упай топтогону үчүн`,
     contestWin: ({ contest, rank, g }) => `«${contest}» мелдешинде${T.ky.scope(g)} ${rank}-орунду ээлегени үчүн`,
@@ -42,9 +43,9 @@ const T = {
     diploma: 'ДИПЛОМ',
     cert: 'СЕРТИФИКАТ',
     awarded: 'тақдирланади',
-    grade: (g) => `${g}-синф ўқувчиси`,
+    age: (a) => `${a} ёш`,
     place: 'ўрин',
-    scope: (g) => (g ? ` ${g}-синфлар орасида` : ''),
+    scope: (g) => (g ? ` ${g}\u00A0ёшлилар орасида` : ''),
     stageWin: ({ contest, stage, rank, g }) => `«${contest}» танловининг «${stage}» босқичида${T.uz.scope(g)} ${rank}-ўринни эгаллагани учун`,
     stageCert: ({ contest, stage, score, max }) => `«${contest}» танловининг «${stage}» босқичида қатнашиб, ${max} баллдан ${score} балл тўплагани учун`,
     contestWin: ({ contest, rank, g }) => `«${contest}» танловида${T.uz.scope(g)} ${rank}-ўринни эгаллагани учун`,
@@ -76,15 +77,6 @@ function hornBand(doc, x, y, w, h) {
   doc.restore();
 }
 
-function brandMark(doc, cx, cy, r) {
-  doc.circle(cx, cy, r).fill(C.felt);
-  doc.save();
-  doc.translate(cx - r, cy - r).scale((r * 2) / 64);
-  doc.lineWidth(4).lineCap('round');
-  doc.path('M32 50V32C32 22 22 18 22 25C22 30 27 30 27 27 M32 32C32 22 42 18 42 25C42 30 37 30 37 27').stroke('#FFFFFF');
-  doc.restore();
-}
-
 function medal(doc, cx, cy, rank, placeWord) {
   const colors = { 1: [C.saffron, C.saffronDark], 2: ['#C9D1D6', '#8A979F'], 3: ['#D99A6C', '#A86A3F'] }[rank] || [C.saffron, C.saffronDark];
   // ленталар
@@ -104,11 +96,11 @@ function medal(doc, cx, cy, rank, placeWord) {
  * @param {object} o
  * @param {'ky'|'uz'} o.lang
  * @param {string} o.name        — катышуучунун толук аты
- * @param {number|null} o.grade  — классы
+ * @param {number|null} o.age    — жашы (мелдештеги жаш тобу)
  * @param {string} o.contest     — мелдештин аталышы
  * @param {string|null} o.stage  — этаптын аталышы (жалпы сертификат болсо null)
  * @param {number} o.rank
- * @param {number|null} o.rankGrade — орун ушул класстын ичинде болсо
+ * @param {number|null} o.rankAge — орун ушул жаштын ичинде болсо
  * @param {number} o.score
  * @param {number} o.maxScore
  * @param {Date} o.date
@@ -130,7 +122,7 @@ function renderCertificate(o, stream) {
 
   const cx = W / 2;
   if (winner) medal(doc, cx, 150, o.rank, t.place);
-  else brandMark(doc, cx, 128, 34);
+  else doc.image(LOGO, cx - 42, 86, { width: 84 });
 
   doc.font(FONT_BOLD).fontSize(46).fillColor(winner ? C.saffronDark : C.feltInk)
     .text(winner ? t.diploma : t.cert, 60, 205, { width: W - 120, align: 'center', characterSpacing: 6 });
@@ -140,22 +132,22 @@ function renderCertificate(o, stream) {
   doc.font(FONT_BOLD).fontSize(36).fillColor(C.pine)
     .text(o.name, 60, 288, { width: W - 120, align: 'center' });
   let y = doc.y + 4;
-  if (o.grade) {
-    doc.font(FONT).fontSize(14).fillColor(C.muted).text(t.grade(o.grade), 60, y, { width: W - 120, align: 'center' });
+  if (o.age) {
+    doc.font(FONT).fontSize(14).fillColor(C.muted).text(t.age(o.age), 60, y, { width: W - 120, align: 'center' });
     y = doc.y + 16;
   } else {
     y += 12;
   }
 
-  const args = { contest: o.contest, stage: o.stage, rank: o.rank, g: o.rankGrade, score: o.score, max: o.maxScore };
+  const args = { contest: o.contest, stage: o.stage, rank: o.rank, g: o.rankAge, score: o.score, max: o.maxScore };
   const body = o.stage
     ? (winner ? t.stageWin(args) : t.stageCert(args))
     : (winner ? t.contestWin(args) : t.contestCert(args));
-  // Сапты сөз боюнча өзүбүз бөлөбүз: pdfkit "3-класстар" дегенди дефистен бөлүп салат
+  // Сапты сөз боюнча өзүбүз бөлөбүз: pdfkit "3-орунду" дегенди дефистен бөлүп салат
   doc.font(FONT).fontSize(17).fillColor(C.pine);
   const maxW = W - 220;
   const lines = [];
-  for (const word of body.split(/\s+/)) {
+  for (const word of body.split(/[ \t\n]+/)) { // \u00A0 бөлүнбөйт
     const cur = lines[lines.length - 1];
     if (cur && doc.widthOfString(`${cur} ${word}`) <= maxW) lines[lines.length - 1] = `${cur} ${word}`;
     else lines.push(word);

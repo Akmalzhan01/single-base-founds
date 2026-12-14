@@ -16,11 +16,17 @@ const registerLimiter = auth.createLimiter({ max: 60, windowMs: 60 * 60 * 1000 }
 
 const langOf = (req) => (svc.LANGS.includes(req.query.lang) ? req.query.lang : 'ky');
 const meView = (p) => ({
-  _id: p._id, firstName: p.firstName, lastName: p.lastName, phone: p.phone, grade: p.grade || null, createdAt: p.createdAt,
+  _id: p._id,
+  firstName: p.firstName,
+  lastName: p.lastName,
+  phone: p.phone,
+  birthDate: p.birthDate ? p.birthDate.toISOString().slice(0, 10) : null,
+  age: svc.ageAt(p.birthDate),
+  createdAt: p.createdAt,
 });
-const gradeOf = (v) => {
-  const g = Math.floor(Number(v));
-  return g >= 1 && g <= 11 ? g : null;
+const ageOf = (v) => {
+  const a = Math.floor(Number(v));
+  return a >= 1 && a <= 99 ? a : null;
 };
 const cleanName = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 60);
 
@@ -33,14 +39,14 @@ router.post('/auth/register', catchAsync(async (req, res, next) => {
   const lastName = cleanName(req.body.lastName);
   const phone = auth.normalizePhone(req.body.phone);
   const password = String(req.body.password || '');
-  const grade = gradeOf(req.body.grade);
+  const birthDate = svc.parseBirthDate(req.body.birthDate);
   if (!firstName || !lastName) return next(new AppError('name_required', 400));
-  if (!grade) return next(new AppError('grade_required', 400));
+  if (!birthDate) return next(new AppError('birthdate_required', 400));
   if (!phone) return next(new AppError('bad_phone', 400));
   if (password.length < 6 || password.length > 100) return next(new AppError('weak_password', 400));
   if (await Participant.exists({ phone })) return next(new AppError('phone_taken', 409));
   registerLimiter.hit(ip);
-  const p = await Participant.create({ firstName, lastName, phone, password, grade });
+  const p = await Participant.create({ firstName, lastName, phone, password, birthDate });
   auth.setAuthCookie(res, 'participant', p);
   res.status(201).json({ success: true, data: meView(p) });
 }));
@@ -76,10 +82,10 @@ router.put('/auth/me', auth.requireParticipant, catchAsync(async (req, res, next
   const lastName = cleanName(req.body.lastName);
   if (firstName) p.firstName = firstName;
   if (lastName) p.lastName = lastName;
-  if (req.body.grade !== undefined) {
-    const grade = gradeOf(req.body.grade);
-    if (!grade) return next(new AppError('grade_required', 400));
-    p.grade = grade;
+  if (req.body.birthDate !== undefined) {
+    const birthDate = svc.parseBirthDate(req.body.birthDate);
+    if (!birthDate) return next(new AppError('birthdate_required', 400));
+    p.birthDate = birthDate;
   }
   if (req.body.newPassword) {
     const next1 = String(req.body.newPassword);
@@ -131,19 +137,21 @@ const contestFinished = (contest, stages) =>
 
 const contestView = async (contest, lang, participant) => {
   const stages = await svc.contestStages(contest._id);
-  const registered = await svc.isRegistered(contest._id, participant?._id);
+  const entry = await svc.entryOf(contest._id, participant?._id);
+  const registered = Boolean(entry);
   const states = await myStageStates(contest, stages, participant, registered);
   const participants = await Entry.countDocuments({ contest: contest._id });
   const finished = contestFinished(contest, stages);
   let overall = null;
   if (participant && registered && [...states.values()].some((x) => x.state === 'done')) {
-    overall = await svc.contestRankOf(contest, stages.map((s) => s._id), participant._id, participant.grade);
-    if (overall) overall = { rank: overall.rank, rankGrade: overall.rankGrade, score: overall.score, maxScore: overall.maxScore, total: overall.total };
+    overall = await svc.contestRankOf(contest, stages.map((s) => s._id), participant._id, svc.entryAge(entry, participant));
+    if (overall) overall = { rank: overall.rank, rankAge: overall.rankAge, score: overall.score, maxScore: overall.maxScore, total: overall.total };
   }
   return {
     ...svc.publicContest(contest, lang),
     participants,
     registered,
+    myAge: registered ? svc.entryAge(entry, participant) : null,
     finished,
     overall,
     stages: stages.map((s) => ({ ...svc.publicStage(s, lang), my: states.get(String(s._id)) || null })),
@@ -188,12 +196,17 @@ router.get('/contests/:id', auth.optionalParticipant, catchAsync(async (req, res
 router.post('/contests/:id/join', auth.requireParticipant, catchAsync(async (req, res, next) => {
   const contest = await svc.loadContest(req.params.id);
   if (!contest) return next(new AppError('not_found', 404));
-  if (!(contest.registrationOpen && contest.status === 'published')) return next(new AppError('registration_closed', 400));
-  await Entry.updateOne(
-    { contest: contest._id, participant: req.participant._id },
-    { $setOnInsert: { contest: contest._id, participant: req.participant._id } },
-    { upsert: true }
-  );
+  if (!(await svc.isRegistered(contest._id, req.participant._id))) {
+    if (!(contest.registrationOpen && contest.status === 'published')) return next(new AppError('registration_closed', 400));
+    const age = svc.ageAt(req.participant.birthDate);
+    if (age === null) return next(new AppError('birthdate_required', 400));
+    if (!svc.ageAllowed(contest, age)) return next(new AppError('age_not_allowed', 400));
+    await Entry.updateOne(
+      { contest: contest._id, participant: req.participant._id },
+      { $setOnInsert: { contest: contest._id, participant: req.participant._id, age } },
+      { upsert: true }
+    );
+  }
   res.json({ success: true, data: await contestView(contest, langOf(req), req.participant) });
 }));
 
@@ -203,17 +216,17 @@ router.get('/contests/:id/ranking', auth.optionalParticipant, catchAsync(async (
   const stages = await svc.contestStages(contest._id);
   const stageIds = stages.map((s) => s._id);
   const stageId = req.query.stage;
-  const grade = gradeOf(req.query.grade) || undefined;
+  const age = ageOf(req.query.age) || undefined;
   let rows;
   if (stageId && stageId !== 'overall') {
     const stage = stages.find((s) => String(s._id) === String(stageId));
     if (!stage) return next(new AppError('not_found', 404));
-    rows = await svc.stageRanking(stage._id, { grade });
+    rows = await svc.stageRanking(stage._id, { age });
   } else {
-    rows = await svc.contestRanking(contest._id, stageIds, { grade });
+    rows = await svc.contestRanking(contest._id, stageIds, { age });
   }
-  // Бул мелдеште жыйынтыгы бар класстар — чыпка үчүн
-  const grades = (await Attempt.distinct('grade', { contest: contest._id, stage: { $in: stageIds }, status: 'finished' }))
+  // Бул мелдеште жыйынтыгы бар жаштар — чыпка үчүн
+  const ages = (await Attempt.distinct('age', { contest: contest._id, stage: { $in: stageIds }, status: 'finished' }))
     .filter(Boolean).sort((a, b) => a - b);
   const meId = req.participant ? String(req.participant._id) : null;
   // Ачык рейтингде: фамилиянын биринчи тамгасы гана, телефон/ID жок
@@ -225,8 +238,8 @@ router.get('/contests/:id/ranking', auth.optionalParticipant, catchAsync(async (
   res.json({
     success: true,
     data: {
-      grades,
-      groupByGrade: contest.groupByGrade !== false,
+      ages,
+      groupByAge: svc.byAge(contest),
       total: mapped.length,
       rows: mapped.slice(0, 300),
       me: mapped.find((r) => r.me) || null,
@@ -278,6 +291,7 @@ const attemptView = async (attempt, stage, contest, lang) => {
         ...(await svc.rankOf(attempt, contest)),
       },
       certificates: contest.certificates !== false,
+      reviewOpen: svc.reviewOpen(stage, attempt),
     };
   }
   return {
@@ -315,8 +329,8 @@ router.post('/stages/:id/start', auth.requireParticipant, catchAsync(async (req,
   let attempt = await Attempt.findOne({ stage: stage._id, participant: req.participant._id });
   if (!attempt) {
     const stages = await svc.contestStages(contest._id);
-    const registered = await svc.isRegistered(contest._id, req.participant._id);
-    const el = await svc.eligibility({ stage, stages, participant: req.participant, registered, contest });
+    const entry = await svc.entryOf(contest._id, req.participant._id);
+    const el = await svc.eligibility({ stage, stages, participant: req.participant, registered: Boolean(entry), contest });
     if (!el.ok) return next(new AppError(el.reason, 400));
     if (!stage.questions.length) return next(new AppError('no_questions', 400));
     const now = new Date();
@@ -327,7 +341,7 @@ router.post('/stages/:id/start', auth.requireParticipant, catchAsync(async (req,
         participant: req.participant._id,
         contest: contest._id,
         stage: stage._id,
-        grade: req.participant.grade,
+        age: svc.entryAge(entry, req.participant),
         questionIds: stage.shuffleQuestions ? svc.shuffle(ids, seed) : ids,
         seed,
         startedAt: now,
@@ -368,13 +382,14 @@ router.post('/stages/:id/finish', auth.requireParticipant, catchAsync(async (req
   res.json({ success: true, data: await attemptView(attempt, stage, contest, langOf(req)) });
 }));
 
-// Этап бүткөндөн кийин: туура жооптор жана өз жооптору
+// Тест бүткөндөн кийин (же этап жабылгандан кийин — админдин тандоосу): туура жооптор жана өз жооптору
 router.get('/stages/:id/review', auth.requireParticipant, catchAsync(async (req, res, next) => {
   const { stage, contest } = await loadStage(req.params.id);
-  if (svc.stagePhase(stage) !== 'ended' || !stage.showAnswers) return next(new AppError('review_closed', 403));
   let attempt = await Attempt.findOne({ stage: stage._id, participant: req.participant._id });
   if (!attempt) return next(new AppError('not_found', 404));
-  attempt = await svc.finalize(attempt, stage);
+  // Этап жабылса — убактысы бүткөн аракет жыйынтыкталат; ачык турганда тест токтотулбайт
+  if (svc.stagePhase(stage) === 'ended' || attempt.deadline < new Date()) attempt = await svc.finalize(attempt, stage);
+  if (!svc.reviewOpen(stage, attempt)) return next(new AppError('review_closed', 403));
   const chosen = new Map(attempt.answers.map((a) => [String(a.question), String(a.option)]));
   const byId = new Map(stage.questions.map((q) => [String(q._id), q]));
   const lang = langOf(req);
@@ -414,15 +429,15 @@ router.get('/stages/:id/certificate', auth.requireParticipant, catchAsync(async 
   if (!attempt) return next(new AppError('not_found', 404));
   attempt = await svc.finalize(attempt, stage);
   const lang = langOf(req);
-  const { rank, rankGrade } = await svc.rankOf(attempt, contest);
+  const { rank, rankAge } = await svc.rankOf(attempt, contest);
   sendCertificate(res, {
     lang,
     name: svc.nameOf(req.participant),
-    grade: attempt.grade || req.participant.grade,
+    age: attempt.age || null,
     contest: svc.pick(contest.title, lang),
     stage: svc.pick(stage.title, lang),
     rank,
-    rankGrade,
+    rankAge,
     score: attempt.score,
     maxScore: attempt.maxScore,
     date: stage.endsAt,
@@ -437,18 +452,19 @@ router.get('/contests/:id/certificate', auth.requireParticipant, catchAsync(asyn
   if (contest.certificates === false) return next(new AppError('certificate_closed', 403));
   const stages = await svc.contestStages(contest._id);
   if (!contestFinished(contest, stages)) return next(new AppError('certificate_later', 403));
-  const mine = await svc.contestRankOf(contest, stages.map((s) => s._id), req.participant._id, req.participant.grade);
+  const age = svc.entryAge(await svc.entryOf(contest._id, req.participant._id), req.participant);
+  const mine = await svc.contestRankOf(contest, stages.map((s) => s._id), req.participant._id, age);
   if (!mine) return next(new AppError('not_found', 404));
   const lang = langOf(req);
   const last = stages.reduce((m, s) => (s.endsAt > m ? s.endsAt : m), stages[0]?.endsAt || new Date());
   sendCertificate(res, {
     lang,
     name: svc.nameOf(req.participant),
-    grade: req.participant.grade,
+    age,
     contest: svc.pick(contest.title, lang),
     stage: null,
     rank: mine.rank,
-    rankGrade: mine.rankGrade,
+    rankAge: mine.rankAge,
     score: mine.score,
     maxScore: mine.maxScore,
     date: last,

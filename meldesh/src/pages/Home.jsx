@@ -1,9 +1,9 @@
 import { Link } from 'react-router-dom';
-import { Award, CalendarDays, Flag, PencilLine, UserPlus, Users } from 'lucide-react';
+import { Cake, CalendarDays, Flag, Gift, PencilLine, UserPlus, Users } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useLoad } from '../lib/useLoad';
-import { contestTone } from '../lib/contest';
+import { ageRange, contestTone } from '../lib/contest';
 import { fmtDate } from '../lib/format';
 import { ErrorBox, Loading, Pill } from '../components/ui';
 import Scene from '../components/Scene';
@@ -11,14 +11,15 @@ import Scene from '../components/Scene';
 const STEPS = [
   { key: 'home.how1', icon: UserPlus, bg: 'bg-sky-tint', fg: 'text-sky-dark' },
   { key: 'home.how2', icon: PencilLine, bg: 'bg-sun-tint', fg: 'text-saffron-dark' },
-  { key: 'home.how3', icon: Award, bg: 'bg-felt-tint', fg: 'text-felt-ink' },
+  { key: 'home.how3', icon: Gift, bg: 'bg-felt-tint', fg: 'text-felt-ink' },
 ];
 
 const EDGE = { live: 'border-sun shadow-[0_6px_0_var(--color-sun-dark)]', open: 'shadow-[0_6px_0_var(--color-line)]', soon: 'shadow-[0_6px_0_var(--color-line)]', done: 'shadow-[0_6px_0_var(--color-line)] opacity-90' };
 
-function ContestCard({ c, i }) {
+export function ContestCard({ c, i }) {
   const { t, to, lang } = useI18n();
   const st = contestTone(c);
+  const ages = ageRange(c, t);
   return (
     <Link
       to={to(`/c/${c._id}`)}
@@ -33,6 +34,7 @@ function ContestCard({ c, i }) {
           {c.startsAt && (
             <li className="flex items-center gap-1.5"><CalendarDays className="size-4 text-sky" aria-hidden />{fmtDate(c.startsAt, lang)}</li>
           )}
+          {ages && <li className="flex items-center gap-1.5"><Cake className="size-4 text-saffron-dark" aria-hidden />{ages}</li>}
           <li className="flex items-center gap-1.5"><Flag className="size-4 text-berry" aria-hidden />{t('contest.stages', { n: c.stageCount })}</li>
           <li className="flex items-center gap-1.5"><Users className="size-4 text-felt" aria-hidden />{t('contest.participants', { n: c.participants })}</li>
         </ul>
@@ -41,12 +43,27 @@ function ContestCard({ c, i }) {
   );
 }
 
-export default function Home() {
+// Мелдештердин тизмеси: азыркылары жогоруда, бүткөндөрү өзүнчө
+export function ContestList({ heading = true }) {
   const { t, lang, errText } = useI18n();
   const { data, error, loading, reload } = useLoad(() => api('/contests', { lang }).then((r) => r.data), [lang]);
   const active = (data || []).filter((c) => contestTone(c).tone !== 'done');
   const past = (data || []).filter((c) => contestTone(c).tone === 'done');
+  return (
+    <section className="wrap grid gap-5">
+      {heading && <h2 className="text-[1.9rem]">{t('home.list')}</h2>}
+      {loading && !data && <Loading />}
+      {error && <ErrorBox text={errText(error)} onRetry={reload} retryLabel={t('common.retry')} />}
+      {data && !data.length && <p className="panel p-6 text-muted">{t('home.empty')}</p>}
+      {active.map((c, i) => <ContestCard key={c._id} c={c} i={i} />)}
+      {past.length > 0 && <h2 className="mt-6 text-2xl">{t('home.past')}</h2>}
+      {past.map((c, i) => <ContestCard key={c._id} c={c} i={active.length + i} />)}
+    </section>
+  );
+}
 
+export default function Home() {
+  const { t } = useI18n();
   return (
     <>
       <Scene />
@@ -65,16 +82,7 @@ export default function Home() {
           ))}
         </ol>
       </section>
-
-      <section className="wrap grid gap-5">
-        <h2 className="text-[1.9rem]">{t('home.list')}</h2>
-        {loading && !data && <Loading />}
-        {error && <ErrorBox text={errText(error)} onRetry={reload} retryLabel={t('common.retry')} />}
-        {data && !data.length && <p className="panel p-6 text-muted">{t('home.empty')}</p>}
-        {active.map((c, i) => <ContestCard key={c._id} c={c} i={i} />)}
-        {past.length > 0 && <h2 className="mt-6 text-2xl">{t('home.past')}</h2>}
-        {past.map((c, i) => <ContestCard key={c._id} c={c} i={active.length + i} />)}
-      </section>
+      <ContestList />
     </>
   );
 }

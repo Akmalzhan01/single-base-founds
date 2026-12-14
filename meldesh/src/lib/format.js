@@ -1,6 +1,6 @@
 // Браузерлерде кыргызча жана өзбекче (кирилл) ай аттары ишенимсиз — ошондуктан кол менен:
 // ky: "13-декабрь, 10:00", "2026-ж. 13-декабрь";  uz: "13 декабрь, 10:00", "2026 йил 13 декабрь"
-const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+export const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
 const pad = (n) => String(n).padStart(2, '0');
 
 const make = ({ year, time }) => (d, lang = 'ky') => {
@@ -39,3 +39,13 @@ export const toLocalInput = (d) => {
   const p = (n) => String(n).padStart(2, '0');
   return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}T${p(x.getHours())}:${p(x.getMinutes())}`;
 };
+
+// Туулган күндөн (YYYY-MM-DD) бүгүнкү жашы
+export function ageOf(birthDate, at = new Date()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birthDate || '');
+  if (!m) return null;
+  let a = at.getFullYear() - Number(m[1]);
+  const dm = at.getMonth() + 1 - Number(m[2]);
+  if (dm < 0 || (dm === 0 && at.getDate() < Number(m[3]))) a -= 1;
+  return a;
+}

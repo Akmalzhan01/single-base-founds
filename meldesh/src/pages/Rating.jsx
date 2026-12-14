@@ -10,7 +10,7 @@ import NotFound from './NotFound';
 
 const PODIUM = { 1: 'bg-sun text-pine shadow-[0_3px_0_var(--color-sun-dark)]', 2: 'bg-[#DCE3E8] text-ink shadow-[0_3px_0_#A9B6BF]', 3: 'bg-[#F0C4A0] text-ink shadow-[0_3px_0_#C98E62]' };
 
-function Row({ r, showGrade, t, i }) {
+function Row({ r, showAge, t, i }) {
   return (
     <li
       style={{ animationDelay: `${Math.min(i, 12) * 0.035}s` }}
@@ -24,7 +24,7 @@ function Row({ r, showGrade, t, i }) {
         <span className="block truncate font-extrabold">{r.name}</span>
         <span className="flex gap-2 text-[13px] font-bold">
           {r.me && <span className="text-felt-ink">{t('rating.you')}</span>}
-          {showGrade && r.grade && <span className="text-muted">{t('rating.grade', { n: r.grade })}</span>}
+          {showAge && r.age && <span className="text-muted">{t('age.n', { n: r.age })}</span>}
         </span>
       </span>
       <span className="text-right tnum">
@@ -67,12 +67,12 @@ export default function Rating() {
 
   const contest = useLoad(() => api(`/contests/${id}`, { lang }).then((r) => r.data), [id, lang]);
   const c = contest.data;
-  // Класстар өзүнчө болсо — адегенде баланын өз классы көрсөтүлөт
-  const defaultGrade = c?.groupByGrade && me?.grade ? String(me.grade) : 'all';
-  const grade = params.get('grade') || defaultGrade;
+  // Жаштар өзүнчө болсо — адегенде баланын өз жаш тобу көрсөтүлөт
+  const defaultAge = c?.groupByAge && c?.myAge ? String(c.myAge) : 'all';
+  const age = params.get('age') || defaultAge;
   const ranking = useLoad(
-    () => (c ? api(`/contests/${id}/ranking?stage=${tab}${grade !== 'all' ? `&grade=${grade}` : ''}`).then((r) => r.data) : Promise.resolve(null)),
-    [id, tab, grade, me?._id, Boolean(c)]
+    () => (c ? api(`/contests/${id}/ranking?stage=${tab}${age !== 'all' ? `&age=${age}` : ''}`).then((r) => r.data) : Promise.resolve(null)),
+    [id, tab, age, me?._id, Boolean(c)]
   );
 
   if (contest.error?.status === 404) return <NotFound />;
@@ -81,16 +81,16 @@ export default function Rating() {
     : <Loading />;
 
   const set = (patch) => {
-    const next = { stage: tab, grade, ...patch };
+    const next = { stage: tab, age, ...patch };
     const out = {};
     if (next.stage !== 'overall') out.stage = next.stage;
-    if (next.grade !== defaultGrade) out.grade = next.grade;
+    if (next.age !== defaultAge) out.age = next.age;
     setParams(out, { replace: true });
   };
   const tabs = [{ id: 'overall', label: t('rating.overall') }, ...c.stages.map((s) => ({ id: s._id, label: t('stage.n', { n: s.order }) }))];
   const data = ranking.data;
-  const gradeSet = new Set([...(data?.grades || []), ...(me?.grade ? [me.grade] : []), ...(grade !== 'all' ? [Number(grade)] : [])]);
-  const grades = [{ id: 'all', label: t('rating.allGrades') }, ...[...gradeSet].sort((a, b) => a - b).map((g) => ({ id: String(g), label: t('rating.grade', { n: g }) }))];
+  const ageSet = new Set([...(data?.ages || []), ...(c.myAge ? [c.myAge] : []), ...(age !== 'all' ? [Number(age)] : [])]);
+  const ages = [{ id: 'all', label: t('rating.allAges') }, ...[...ageSet].sort((a, b) => a - b).map((g) => ({ id: String(g), label: t('age.n', { n: g }) }))];
   const meVisible = data?.rows.some((r) => r.me);
 
   return (
@@ -104,7 +104,7 @@ export default function Rating() {
 
       <div className="mt-4 grid gap-2">
         {tabs.length > 1 && <Chips items={tabs} value={tab} onChange={(v) => set({ stage: v })} label={t('contest.route')} />}
-        {grades.length > 2 && <Chips items={grades} value={grade} onChange={(v) => set({ grade: v })} label={t('auth.grade')} />}
+        {ages.length > 2 && <Chips items={ages} value={age} onChange={(v) => set({ age: v })} label={t('rating.ageGroup')} />}
       </div>
 
       {data?.me && (
@@ -118,13 +118,13 @@ export default function Rating() {
         {ranking.error && <div className="p-4"><ErrorBox text={errText(ranking.error)} onRetry={ranking.reload} retryLabel={t('common.retry')} /></div>}
         {data && !data.rows.length && <p className="p-6 font-bold text-muted">{t('rating.empty')}</p>}
         {data && data.rows.length > 0 && (
-          <ol className="divide-y-2 divide-line" key={`${tab}-${grade}`}>
-            {data.rows.map((r, i) => <Row key={`${r.rank}-${r.name}`} r={r} i={i} t={t} showGrade={grade === 'all'} />)}
+          <ol className="divide-y-2 divide-line" key={`${tab}-${age}`}>
+            {data.rows.map((r, i) => <Row key={`${r.rank}-${r.name}`} r={r} i={i} t={t} showAge={age === 'all'} />)}
           </ol>
         )}
       </div>
       {data && !meVisible && data.me && (
-        <ol className="panel mt-3 overflow-hidden"><Row r={data.me} i={0} t={t} showGrade={grade === 'all'} /></ol>
+        <ol className="panel mt-3 overflow-hidden"><Row r={data.me} i={0} t={t} showAge={age === 'all'} /></ol>
       )}
       {data && data.total > data.rows.length && (
         <p className="mt-3 text-center text-sm font-bold text-muted">{t('rating.limited', { n: data.rows.length })}</p>

@@ -140,13 +140,14 @@ export function ImageInput({ label, value, onChange, compact = false }) {
   );
 }
 
-export const GRADES = Array.from({ length: 11 }, (_, i) => i + 1);
-
-export function GradeFilter({ value, onChange }) {
+// Жаш боюнча чыпка: мелдештин жаш чеги болсо — ошол аралык, болбосо 3–25
+export function AgeFilter({ value, onChange, min, max }) {
+  const from = min || 3;
+  const to = Math.max(from, max || 25);
   return (
-    <select className="input input-sm w-auto" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Класс">
-      <option value="">Бардык класстар</option>
-      {GRADES.map((g) => <option key={g} value={g}>{g}-класс</option>)}
+    <select className="input input-sm w-auto" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Жашы">
+      <option value="">Бардык жаштар</option>
+      {Array.from({ length: to - from + 1 }, (_, i) => from + i).map((a) => <option key={a} value={a}>{a} жаш</option>)}
     </select>
   );
 }

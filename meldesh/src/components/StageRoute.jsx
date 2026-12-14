@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { canReview } from '../lib/contest';
 import { Link } from 'react-router-dom';
 import { Award, Check, Clock, Download, ListChecks } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
@@ -33,14 +34,14 @@ function StageAction({ s, certificates }) {
       <div className="mt-3 grid gap-2">
         <span className="inline-flex w-fit items-center gap-1.5 rounded-xl bg-felt-tint px-3 py-2 text-[15px] font-extrabold text-felt-ink tnum">
           <Check className="size-4" strokeWidth={3} aria-hidden />
-          {my.rankGrade
-            ? t('state.doneGrade', { score: my.score, max: my.maxScore, rank: my.rank, g: my.rankGrade })
+          {my.rankAge
+            ? t('state.doneAge', { score: my.score, max: my.maxScore, rank: my.rank, g: my.rankAge })
             : t('state.done', { score: my.score, max: my.maxScore, rank: my.rank })}
         </span>
-        {ended && (
+        {(ended || canReview(s)) && (
           <div className="flex flex-wrap gap-2">
-            {certificates && <CertificateLink href={`/api/meldesh/stages/${s._id}/certificate?lang=${lang}`} winner={my.rank <= 3} />}
-            {s.showAnswers && <Link to={to(`/stage/${s._id}/review`)} className="btn btn-sm btn-ghost">{t('result.review')}</Link>}
+            {ended && certificates && <CertificateLink href={`/api/meldesh/stages/${s._id}/certificate?lang=${lang}`} winner={my.rank <= 3} />}
+            {canReview(s) && <Link to={to(`/stage/${s._id}/review`)} className="btn btn-sm btn-ghost">{t('result.review')}</Link>}
           </div>
         )}
       </div>
@@ -51,7 +52,7 @@ function StageAction({ s, certificates }) {
 }
 
 // Кербен жолу: этаптар — бекеттер. Төө биринчи бекеттен учурдагы бекетке чейин басып барат.
-export default function StageRoute({ stages, groupByGrade = false, certificates = true }) {
+export default function StageRoute({ stages, groupByAge = false, certificates = true }) {
   const { t, lang } = useI18n();
   const listRef = useRef(null);
   const [camelY, setCamelY] = useState(null);
@@ -117,7 +118,7 @@ export default function StageRoute({ stages, groupByGrade = false, certificates 
                 {s.description && <p className="mt-2 whitespace-pre-line text-[16px] text-muted">{s.description}</p>}
                 {s.advanceTop > 0 && !last && (
                   <p className="mt-2 text-[15px] font-extrabold text-saffron-dark">
-                    {t(groupByGrade ? 'stage.advanceGrade' : 'stage.advance', { n: s.advanceTop })}
+                    {t(groupByAge ? 'stage.advanceAge' : 'stage.advance', { n: s.advanceTop })}
                   </p>
                 )}
                 <StageAction s={s} certificates={certificates} />

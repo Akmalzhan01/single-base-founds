@@ -5,9 +5,9 @@ import { adminApi } from '../../lib/api';
 import { useLoad } from '../../lib/useLoad';
 import { fmtClock, fmtDate, fmtPhone, fmtShort } from '../../lib/format';
 import { ErrorBox, Field, FormError, Loading, Pill, Spinner } from '../../components/ui';
-import { GradeFilter, I18nField, ImageInput, PHASE, PageHead, Toggle, errMsg } from './adminUi';
+import { AgeFilter, I18nField, ImageInput, PHASE, PageHead, Toggle, errMsg } from './adminUi';
 
-const EMPTY = { title: { ky: '', uz: '' }, description: { ky: '', uz: '' }, image: '', status: 'draft', registrationOpen: true, groupByGrade: true, certificates: true };
+const EMPTY = { title: { ky: '', uz: '' }, description: { ky: '', uz: '' }, image: '', status: 'draft', registrationOpen: true, ageMin: 0, ageMax: 0, groupByAge: true, certificates: true };
 
 function ContestForm({ initial, onSaved, isNew }) {
   const [form, setForm] = useState(initial);
@@ -49,11 +49,22 @@ function ContestForm({ initial, onSaved, isNew }) {
         <div className="pt-7">
           <Toggle label="Каттоо ачык" hint="Жаңы катышуучулар мелдешке катыла алат" checked={form.registrationOpen} onChange={set('registrationOpen')} />
         </div>
-        <Toggle
-          label="Рейтинг класстар боюнча"
-          hint="Ар бир класс өзүнчө орун алат, кийинки этапка ар бир класстан мыктылар өтөт"
-          checked={form.groupByGrade !== false} onChange={set('groupByGrade')}
-        />
+        <Field label="Катышуучулардын жашы" hint="Бош калса — чек жок. Мисалы 7 жана 12 → 7–12 жаштагы балдар гана катыла алат">
+          <div className="flex items-center gap-2">
+            <input className="input tnum" type="number" min={0} max={99} placeholder="баштап" aria-label="Жашы — баштап"
+              value={form.ageMin || ''} onChange={(e) => set('ageMin')(Number(e.target.value) || 0)} />
+            <span className="text-muted">—</span>
+            <input className="input tnum" type="number" min={0} max={99} placeholder="чейин" aria-label="Жашы — чейин"
+              value={form.ageMax || ''} onChange={(e) => set('ageMax')(Number(e.target.value) || 0)} />
+          </div>
+        </Field>
+        <div className="sm:pt-7">
+          <Toggle
+            label="Рейтинг жаш боюнча"
+            hint="Ар бир жаш өзүнчө орун алат, кийинки этапка ар бир жаштан мыктылар өтөт"
+            checked={form.groupByAge !== false} onChange={set('groupByAge')}
+          />
+        </div>
         <Toggle
           label="Диплом жана сертификат"
           hint="Этап бүткөндө катышуучулар PDF жүктөп алат (1–3-орун — диплом)"
@@ -129,13 +140,13 @@ function ParticipantsTab({ contest }) {
         <div className="panel overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line text-muted">
-              <tr><th className="px-4 py-2 font-medium">Аты-жөнү</th><th className="px-4 py-2 font-medium">Класс</th><th className="px-4 py-2 font-medium">Телефон</th><th className="px-4 py-2 font-medium">Катталды</th><th /></tr>
+              <tr><th className="px-4 py-2 font-medium">Аты-жөнү</th><th className="px-4 py-2 font-medium">Жашы</th><th className="px-4 py-2 font-medium">Телефон</th><th className="px-4 py-2 font-medium">Катталды</th><th /></tr>
             </thead>
             <tbody className="divide-y divide-line">
               {rows.map((p) => (
                 <tr key={p._id}>
                   <td className="px-4 py-2">{p.firstName} {p.lastName}{!p.isActive && <span className="ml-2 text-danger">(бөгөттөлгөн)</span>}</td>
-                  <td className="px-4 py-2 tnum">{p.grade || '—'}</td>
+                  <td className="px-4 py-2 tnum">{p.age ?? '—'}</td>
                   <td className="px-4 py-2 whitespace-nowrap tnum"><a href={`tel:+${p.phone}`}>{fmtPhone(p.phone)}</a></td>
                   <td className="px-4 py-2 whitespace-nowrap text-muted">{fmtDate(p.joinedAt)}</td>
                   <td className="px-4 py-2 text-right">
@@ -152,15 +163,15 @@ function ParticipantsTab({ contest }) {
 }
 
 function RankingTab({ contest }) {
-  const [grade, setGrade] = useState('');
-  const gq = grade ? `grade=${grade}` : '';
-  const { data, error, reload } = useLoad(() => adminApi(`/contests/${contest._id}/results${gq ? `?${gq}` : ''}`).then((r) => r.data), [contest._id, grade]);
+  const [age, setAge] = useState('');
+  const gq = age ? `age=${age}` : '';
+  const { data, error, reload } = useLoad(() => adminApi(`/contests/${contest._id}/results${gq ? `?${gq}` : ''}`).then((r) => r.data), [contest._id, age]);
   if (error) return <ErrorBox text={errMsg(error)} onRetry={reload} retryLabel="Кайра жүктөө" />;
   if (!data) return <Loading />;
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <GradeFilter value={grade} onChange={setGrade} />
+        <AgeFilter value={age} onChange={setAge} min={contest.ageMin} max={contest.ageMax} />
         <a className="btn btn-sm btn-ghost" href={`/api/meldesh/admin/contests/${contest._id}/results?format=csv${gq ? `&${gq}` : ''}`}>
           <Download className="size-4" aria-hidden />Excel үчүн жүктөө (CSV)
         </a>
@@ -170,7 +181,7 @@ function RankingTab({ contest }) {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line text-muted">
               <tr>
-                <th className="px-4 py-2 font-medium">Орун</th><th className="px-4 py-2 font-medium">Аты-жөнү</th><th className="px-4 py-2 font-medium">Класс</th><th className="px-4 py-2 font-medium">Телефон</th>
+                <th className="px-4 py-2 font-medium">Орун</th><th className="px-4 py-2 font-medium">Аты-жөнү</th><th className="px-4 py-2 font-medium">Жашы</th><th className="px-4 py-2 font-medium">Телефон</th>
                 <th className="px-4 py-2 font-medium">Упай</th><th className="px-4 py-2 font-medium">Этап</th><th className="px-4 py-2 font-medium">Убакыт</th>
               </tr>
             </thead>
@@ -179,7 +190,7 @@ function RankingTab({ contest }) {
                 <tr key={r.participant}>
                   <td className="px-4 py-2 font-semibold">{r.rank}</td>
                   <td className="px-4 py-2">{r.name}</td>
-                  <td className="px-4 py-2">{r.grade || '—'}</td>
+                  <td className="px-4 py-2">{r.age || '—'}</td>
                   <td className="px-4 py-2 whitespace-nowrap">{fmtPhone(r.phone)}</td>
                   <td className="px-4 py-2">{r.score}/{r.maxScore}</td>
                   <td className="px-4 py-2">{r.stages}</td>

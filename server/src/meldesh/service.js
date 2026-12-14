@@ -5,6 +5,28 @@ const { Contest, Stage, Entry, Attempt } = require('./models');
 const LANGS = ['ky', 'uz'];
 const GRACE_MS = 10 * 1000; // тармак кечиккенде акыркы жоопту кабыл алуу үчүн
 
+// ---- Жаш ----
+const ageAt = (birthDate, at = new Date()) => {
+  if (!birthDate) return null;
+  const b = new Date(birthDate);
+  let a = at.getUTCFullYear() - b.getUTCFullYear();
+  const m = at.getUTCMonth() - b.getUTCMonth();
+  if (m < 0 || (m === 0 && at.getUTCDate() < b.getUTCDate())) a -= 1;
+  return a;
+};
+// "2016-05-21" → Date (UTC түн ортосу); 3–99 жаш гана
+const parseBirthDate = (v) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ''));
+  if (!m) return null;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  if (d.getUTCMonth() !== +m[2] - 1) return null; // 31-февраль ж.б.
+  const age = ageAt(d);
+  return age >= 3 && age <= 99 ? d : null;
+};
+const ageAllowed = (contest, age) =>
+  age !== null && (!contest.ageMin || age >= contest.ageMin) && (!contest.ageMax || age <= contest.ageMax);
+const byAge = (contest) => contest?.groupByAge !== false;
+
 const pick = (obj, lang) => {
   if (!obj) return '';
   return (LANGS.includes(lang) && obj[lang]) || obj.ky || '';
@@ -102,10 +124,10 @@ const nameOf = (p) => (p ? `${p.firstName} ${p.lastName}`.trim() : '—');
 // Ачык рейтингде балдардын фамилиясы кыскартылат: "Алия А."
 const shortNameOf = (p) => (p ? `${p.firstName} ${p.lastName ? `${p.lastName[0]}.` : ''}`.trim() : '—');
 
-// grade — класс боюнча чыпка (сан); жок болсо — баары
-const stageRanking = async (stageId, { grade } = {}) => {
+// age — жаш боюнча чыпка (сан); жок болсо — баары
+const stageRanking = async (stageId, { age } = {}) => {
   await finalizeExpired(stageId);
-  const rows = await Attempt.find({ stage: stageId, status: 'finished', ...(grade ? { grade } : {}) })
+  const rows = await Attempt.find({ stage: stageId, status: 'finished', ...(age ? { age } : {}) })
     .sort({ score: -1, durationMs: 1, finishedAt: 1 })
     .populate('participant', 'firstName lastName')
     .lean();
@@ -114,7 +136,7 @@ const stageRanking = async (stageId, { grade } = {}) => {
     participant: r.participant?._id,
     name: nameOf(r.participant),
     shortName: shortNameOf(r.participant),
-    grade: r.grade || null,
+    age: r.age || null,
     score: r.score,
     maxScore: r.maxScore,
     correctCount: r.correctCount,
@@ -124,7 +146,7 @@ const stageRanking = async (stageId, { grade } = {}) => {
 };
 
 // Жалпы рейтинг: бардык этаптардын упайы, тең болсо — жалпы убакыт аз болгону жогору
-const contestRanking = async (contestId, stageIds, { grade } = {}) => {
+const contestRanking = async (contestId, stageIds, { age } = {}) => {
   await finalizeExpired(stageIds);
   const rows = await Attempt.aggregate([
     {
@@ -132,7 +154,7 @@ const contestRanking = async (contestId, stageIds, { grade } = {}) => {
         contest: new mongoose.Types.ObjectId(String(contestId)),
         stage: { $in: stageIds },
         status: 'finished',
-        ...(grade ? { grade } : {}),
+        ...(age ? { age } : {}),
       },
     },
     { $sort: { startedAt: 1 } },
@@ -143,7 +165,7 @@ const contestRanking = async (contestId, stageIds, { grade } = {}) => {
         maxScore: { $sum: '$maxScore' },
         durationMs: { $sum: '$durationMs' },
         stages: { $sum: 1 },
-        grade: { $last: '$grade' },
+        age: { $last: '$age' },
       },
     },
     { $sort: { score: -1, durationMs: 1 } },
@@ -154,7 +176,7 @@ const contestRanking = async (contestId, stageIds, { grade } = {}) => {
     participant: r._id,
     name: nameOf(r.p[0]),
     shortName: shortNameOf(r.p[0]),
-    grade: r.grade || null,
+    age: r.age || null,
     score: r.score,
     maxScore: r.maxScore,
     durationMs: r.durationMs,
@@ -162,24 +184,24 @@ const contestRanking = async (contestId, stageIds, { grade } = {}) => {
   }));
 };
 
-// Катышуучунун бул этаптагы орду (класстар өзүнчө болсо — өз классынын ичинде)
+// Катышуучунун бул этаптагы орду (жаштар өзүнчө болсо — өз жашынын ичинде)
 const rankOf = async (attempt, contest) => {
-  const byGrade = contest?.groupByGrade && attempt.grade;
+  const grouped = byAge(contest) && attempt.age;
   const better = await Attempt.countDocuments({
     stage: attempt.stage,
     status: 'finished',
-    ...(byGrade ? { grade: attempt.grade } : {}),
+    ...(grouped ? { age: attempt.age } : {}),
     $or: [{ score: { $gt: attempt.score } }, { score: attempt.score, durationMs: { $lt: attempt.durationMs } }],
   });
-  return { rank: better + 1, rankGrade: byGrade ? attempt.grade : null };
+  return { rank: better + 1, rankAge: grouped ? attempt.age : null };
 };
 
 // Мелдештеги жалпы орду
-const contestRankOf = async (contest, stageIds, participantId, grade) => {
-  const byGrade = contest.groupByGrade && grade;
-  const rows = await contestRanking(contest._id, stageIds, byGrade ? { grade } : {});
+const contestRankOf = async (contest, stageIds, participantId, age) => {
+  const grouped = byAge(contest) && age;
+  const rows = await contestRanking(contest._id, stageIds, grouped ? { age } : {});
   const mine = rows.find((r) => String(r.participant) === String(participantId));
-  return mine ? { ...mine, rankGrade: byGrade ? grade : null, total: rows.length } : null;
+  return mine ? { ...mine, rankAge: grouped ? age : null, total: rows.length } : null;
 };
 
 // ---- Этапка катышууга уруксат ----
@@ -210,7 +232,9 @@ const publicContest = (c, lang) => ({
   image: c.image,
   status: c.status,
   registrationOpen: c.registrationOpen && c.status === 'published',
-  groupByGrade: c.groupByGrade !== false,
+  groupByAge: byAge(c),
+  ageMin: c.ageMin || 0,
+  ageMax: c.ageMax || 0,
   certificates: c.certificates !== false,
 });
 
@@ -225,7 +249,7 @@ const publicStage = (s, lang) => ({
   questionCount: s.questions.length,
   maxScore: s.questions.reduce((sum, q) => sum + q.points, 0),
   advanceTop: s.advanceTop,
-  showAnswers: s.showAnswers,
+  answersMode: s.answersMode || 'finish',
   phase: stagePhase(s),
 });
 
@@ -257,11 +281,28 @@ const loadContest = async (id, { publishedOnly = true } = {}) => {
 const contestStages = (contestId, { publishedOnly = true } = {}) =>
   Stage.find({ contest: contestId, ...(publishedOnly ? { published: true } : {}) }).sort({ order: 1, startsAt: 1 });
 
-const isRegistered = async (contestId, participantId) =>
-  Boolean(participantId && (await Entry.exists({ contest: contestId, participant: participantId })));
+const entryOf = (contestId, participantId) =>
+  (participantId ? Entry.findOne({ contest: contestId, participant: participantId }).lean() : null);
+const isRegistered = async (contestId, participantId) => Boolean(await entryOf(contestId, participantId));
+// Катышуучунун бул мелдештеги жаш тобу
+const entryAge = (entry, participant) => entry?.age ?? ageAt(participant?.birthDate);
+
+// Жоопторду көрүүгө болобу (аракет бүткөн болсо)
+const reviewOpen = (stage, attempt) => {
+  if (!attempt || attempt.status !== 'finished') return false;
+  const mode = stage.answersMode || 'finish';
+  return mode === 'finish' || (mode === 'end' && stagePhase(stage) === 'ended');
+};
 
 module.exports = {
   LANGS,
+  ageAt,
+  parseBirthDate,
+  ageAllowed,
+  byAge,
+  entryOf,
+  entryAge,
+  reviewOpen,
   GRACE_MS,
   pick,
   shuffle,

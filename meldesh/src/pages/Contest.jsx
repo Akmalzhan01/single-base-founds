@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CircleCheck, Trophy, Users } from 'lucide-react';
+import { ArrowLeft, Cake, CircleCheck, Trophy, Users } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/auth';
 import { useLoad } from '../lib/useLoad';
-import { contestTone } from '../lib/contest';
+import { ageRange, contestTone } from '../lib/contest';
 import { ErrorBox, FormError, Loading, Pill, Spinner } from '../components/ui';
 import StageRoute, { CertificateLink } from '../components/StageRoute';
 import NotFound from './NotFound';
@@ -22,7 +22,7 @@ export function OverallCard({ c }) {
       <div className="min-w-0 flex-1">
         <p className="text-[14px] font-extrabold text-felt-ink">{t('contest.overall')}</p>
         <p className="text-[1.25rem] font-black leading-tight">
-          {o.rankGrade ? t('contest.overallPlaceGrade', { rank: o.rank, g: o.rankGrade }) : t('contest.overallPlace', { rank: o.rank })}
+          {o.rankAge ? t('contest.overallPlaceAge', { rank: o.rank, g: o.rankAge }) : t('contest.overallPlace', { rank: o.rank })}
         </p>
         <p className="font-bold text-muted tnum">{o.score}/{o.maxScore}</p>
       </div>
@@ -45,6 +45,7 @@ export default function Contest() {
   );
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState('');
+  const [joinCode, setJoinCode] = useState('');
 
   const join = async () => {
     if (!me) {
@@ -53,11 +54,13 @@ export default function Contest() {
     }
     setJoining(true);
     setJoinError('');
+    setJoinCode('');
     try {
       const r = await api(`/contests/${id}/join`, { method: 'POST', lang });
       setData(r.data);
     } catch (err) {
       setJoinError(errText(err));
+      setJoinCode(err.code || err.message || '');
     } finally {
       setJoining(false);
     }
@@ -90,8 +93,9 @@ export default function Contest() {
       <header className="mt-4">
         <Pill tone={st.tone}>{t(st.key)}</Pill>
         <h1 className="rise mt-3 text-[2.3rem] sm:text-[2.8rem]">{c.title}</h1>
-        <p className="mt-2 flex items-center gap-1.5 font-bold text-muted">
-          <Users className="size-5 text-felt" aria-hidden />{t('contest.participants', { n: c.participants })}
+        <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-bold text-muted">
+          <span className="flex items-center gap-1.5"><Users className="size-5 text-felt" aria-hidden />{t('contest.participants', { n: c.participants })}</span>
+          {ageRange(c, t) && <span className="flex items-center gap-1.5"><Cake className="size-5 text-saffron-dark" aria-hidden />{ageRange(c, t)}</span>}
         </p>
         {c.description && <div className="mt-4 whitespace-pre-line text-[1.1rem] leading-relaxed">{c.description}</div>}
       </header>
@@ -111,6 +115,9 @@ export default function Contest() {
           <p className="rounded-[20px] border-2 border-line bg-white px-4 py-3 font-bold text-muted">{t('contest.closed')}</p>
         )}
         <FormError text={joinError} />
+        {joinCode === 'birthdate_required' && (
+          <Link to={to('/cabinet#profile')} className="btn btn-sun w-full">{t('contest.fillBirthDate')}</Link>
+        )}
         <Link to={to(`/c/${id}/rating`)} className="btn btn-ghost w-full">
           <Trophy className="size-5 text-saffron-dark" aria-hidden />{t('contest.rating')}
         </Link>
@@ -121,7 +128,7 @@ export default function Contest() {
         <p className="mt-1 font-bold text-muted">{t('contest.routeLead')}</p>
         <div className="mt-2">
           {c.stages.length
-            ? <StageRoute stages={c.stages} groupByGrade={c.groupByGrade} certificates={c.certificates} />
+            ? <StageRoute stages={c.stages} groupByAge={c.groupByAge} certificates={c.certificates} />
             : <p className="mt-4 text-muted">{t('contest.noStages')}</p>}
         </div>
       </section>

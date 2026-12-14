@@ -7,6 +7,8 @@ import { Loading } from './components/ui';
 import Home from './pages/Home';
 import Contest from './pages/Contest';
 import Rating from './pages/Rating';
+import Contests from './pages/Contests';
+import RatingIndex from './pages/RatingIndex';
 import { Login, Register } from './pages/Auth';
 import Cabinet from './pages/Cabinet';
 import Stage from './pages/Stage';
@@ -31,6 +33,8 @@ function Site() {
           {PREFIXES.map((p) => (
             <Route key={p || 'ky'} path={p || '/'} element={<Layout />}>
               <Route index element={<Home />} />
+              <Route path="contests" element={<Contests />} />
+              <Route path="rating" element={<RatingIndex />} />
               <Route path="c/:id" element={<Contest />} />
               <Route path="c/:id/rating" element={<Rating />} />
               <Route path="login" element={<Login />} />

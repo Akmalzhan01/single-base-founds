@@ -5,7 +5,7 @@ import { adminApi } from '../../lib/api';
 import { useLoad } from '../../lib/useLoad';
 import { fmtClock, fmtPhone, fmtShort, toLocalInput } from '../../lib/format';
 import { ErrorBox, Field, FormError, Loading, Modal, Pill, Spinner } from '../../components/ui';
-import { GradeFilter, I18nField, ImageInput, PHASE, PageHead, Toggle, errMsg } from './adminUi';
+import { AgeFilter, I18nField, ImageInput, PHASE, PageHead, Toggle, errMsg } from './adminUi';
 
 let keySeq = 0;
 const newKey = () => `k${++keySeq}`;
@@ -135,9 +135,9 @@ function BulkImport({ open, onClose, onImport }) {
 }
 
 function Results({ stage }) {
-  const [grade, setGrade] = useState('');
-  const gq = grade ? `grade=${grade}` : '';
-  const { data, error, reload } = useLoad(() => adminApi(`/stages/${stage._id}/results${gq ? `?${gq}` : ''}`).then((r) => r.data), [stage._id, grade]);
+  const [age, setAge] = useState('');
+  const gq = age ? `age=${age}` : '';
+  const { data, error, reload } = useLoad(() => adminApi(`/stages/${stage._id}/results${gq ? `?${gq}` : ''}`).then((r) => r.data), [stage._id, age]);
   if (error) return <ErrorBox text={errMsg(error)} onRetry={reload} retryLabel="Кайра жүктөө" />;
   if (!data) return <Loading />;
   const reset = async (attemptId, name) => {
@@ -152,7 +152,7 @@ function Results({ stage }) {
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <GradeFilter value={grade} onChange={setGrade} />
+        <AgeFilter value={age} onChange={setAge} min={stage.ageMin} max={stage.ageMax} />
         <a className="btn btn-sm btn-ghost" href={`/api/meldesh/admin/stages/${stage._id}/results?format=csv${gq ? `&${gq}` : ''}`}>
           <Download className="size-4" aria-hidden />Excel үчүн жүктөө (CSV)
         </a>
@@ -176,16 +176,16 @@ function Results({ stage }) {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line text-muted">
               <tr>
-                <th className="px-4 py-2 font-medium">Орун</th><th className="px-4 py-2 font-medium">Аты-жөнү</th><th className="px-4 py-2 font-medium">Класс</th><th className="px-4 py-2 font-medium">Телефон</th>
+                <th className="px-4 py-2 font-medium">Орун</th><th className="px-4 py-2 font-medium">Аты-жөнү</th><th className="px-4 py-2 font-medium">Жашы</th><th className="px-4 py-2 font-medium">Телефон</th>
                 <th className="px-4 py-2 font-medium">Упай</th><th className="px-4 py-2 font-medium">Туура</th><th className="px-4 py-2 font-medium">Убакыт</th><th />
               </tr>
             </thead>
             <tbody className="divide-y divide-line tnum">
               {data.rows.map((r) => (
-                <tr key={r.attemptId} className={stage.advanceTop > 0 && r.rank === stage.advanceTop && (grade || !stage.groupByGrade) ? 'border-b-2 border-b-saffron' : ''}>
+                <tr key={r.attemptId} className={stage.advanceTop > 0 && r.rank === stage.advanceTop && (age || !stage.groupByAge) ? 'border-b-2 border-b-saffron' : ''}>
                   <td className="px-4 py-2 font-semibold">{r.rank}</td>
                   <td className="px-4 py-2">{r.name}</td>
-                  <td className="px-4 py-2">{r.grade || '—'}</td>
+                  <td className="px-4 py-2">{r.age || '—'}</td>
                   <td className="px-4 py-2 whitespace-nowrap">{fmtPhone(r.phone)}</td>
                   <td className="px-4 py-2">{r.score}/{r.maxScore}</td>
                   <td className="px-4 py-2">{r.correctCount}</td>
@@ -228,7 +228,7 @@ export default function StageEdit() {
       advanceTop: 0,
       shuffleQuestions: true,
       shuffleOptions: true,
-      showAnswers: true,
+      answersMode: 'finish',
       published: false,
       questions: [],
       attempts: 0,
@@ -339,7 +339,16 @@ export default function StageEdit() {
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Toggle label="Сайтта көрсөтүү" hint="Өчүк болсо катышуучулар бул этапты көрбөйт" checked={form.published} onChange={(v) => update({ published: v })} />
-          <Toggle label="Этап бүткөндө туура жоопторду көрсөтүү" checked={form.showAnswers} onChange={(v) => update({ showAnswers: v })} />
+          <Field
+            label="Туура жоопторду качан көрсөтүү"
+            hint={(form.answersMode || 'finish') === 'finish' ? 'Эскертүү: этап ачык турганда бала жоопторду башкаларга айтып бериши мүмкүн' : undefined}
+          >
+            <select className="input" value={form.answersMode || 'finish'} onChange={(e) => update({ answersMode: e.target.value })}>
+              <option value="finish">Тест бүткөн замат</option>
+              <option value="end">Этап жабылгандан кийин</option>
+              <option value="never">Көрсөтүлбөсүн</option>
+            </select>
+          </Field>
           <Toggle label="Суроолорду аралаштыруу" hint="Ар бир катышуучуга башка тартипте" checked={form.shuffleQuestions} onChange={(v) => update({ shuffleQuestions: v })} />
           <Toggle label="Жоопторду аралаштыруу" checked={form.shuffleOptions} onChange={(v) => update({ shuffleOptions: v })} />
         </div>

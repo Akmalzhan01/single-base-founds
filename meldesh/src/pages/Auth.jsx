@@ -4,7 +4,7 @@ import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/auth';
 import { Field, FormError, PasswordInput, Spinner } from '../components/ui';
-import GradePicker from '../components/GradePicker';
+import BirthDatePicker from '../components/BirthDatePicker';
 import Camel from '../components/Camel';
 
 // Кирген соң кайтуучу дарек — сайттын ичинде гана
@@ -86,7 +86,7 @@ export function Register() {
   const { t, to, errText } = useI18n();
   const { me, setMe } = useAuth();
   const { next, go } = useAfterAuth();
-  const [form, setForm] = useState({ firstName: '', lastName: '', grade: null, phone: '', password: '' });
+  const [form, setForm] = useState({ firstName: '', lastName: '', birthDate: '', phone: '', password: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -117,7 +117,7 @@ export function Register() {
             <input className="input" autoComplete="family-name" required maxLength={60} value={form.lastName} onChange={set('lastName')} />
           </Field>
         </div>
-        <GradePicker label={t('auth.grade')} value={form.grade} onChange={(g) => setForm({ ...form, grade: g })} />
+        <BirthDatePicker label={t('auth.birthDate')} value={form.birthDate} onChange={(v) => setForm({ ...form, birthDate: v })} />
         <Field label={t('auth.phone')} hint={t('auth.phoneHint')}>
           <input
             className="input tnum" type="tel" inputMode="tel" autoComplete="tel" required placeholder="0555 123 456"

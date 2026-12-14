@@ -27,7 +27,7 @@ const participantSchema = new Schema({
   firstName: { type: String, required: true, trim: true, maxlength: 60 },
   lastName: { type: String, required: true, trim: true, maxlength: 60 },
   phone: { type: String, required: true, unique: true }, // сандар гана: 996555123456
-  grade: { type: Number, min: 1, max: 11 }, // класс (1–11)
+  birthDate: Date, // туулган күнү — жашы ушундан эсептелет
   password: { type: String, required: true, select: false },
   isActive: { type: Boolean, default: true },
   // Сырсөз өзгөргөндө эски токендер жараксыз болот
@@ -53,8 +53,11 @@ const contestSchema = new Schema({
   // draft — көрүнбөйт; published — сайтта; archived — сайтта, бирок катталуу жабык
   status: { type: String, enum: ['draft', 'published', 'archived'], default: 'draft' },
   registrationOpen: { type: Boolean, default: true },
-  // Класстар өзүнчө ранжирленет: орун, кийинки этапка өтүү жана сертификат — ар бир класстын ичинде
-  groupByGrade: { type: Boolean, default: true },
+  // Ар бир мелдешке ар башка жаш: 0 — чек жок. Катталганда текшерилет
+  ageMin: { type: Number, default: 0, min: 0, max: 99 },
+  ageMax: { type: Number, default: 0, min: 0, max: 99 },
+  // Жаштар өзүнчө ранжирленет: орун, кийинки этапка өтүү жана сертификат — ар бир жаштын ичинде
+  groupByAge: { type: Boolean, default: true },
   certificates: { type: Boolean, default: true },
 }, { timestamps: true });
 
@@ -83,14 +86,16 @@ const stageSchema = new Schema({
   shuffleOptions: { type: Boolean, default: true },
   // Бул этаптан кийинки этапка канча адам өтөт. 0 — чектөө жок (катталгандардын баары)
   advanceTop: { type: Number, default: 0, min: 0 },
-  // Этап бүткөндөн кийин катышуучулар туура жоопторду көрө алат
-  showAnswers: { type: Boolean, default: true },
+  // Катышуучу туура жоопторду качан көрөт: finish — тестти бүтүрөөр замат (Google Form сыяктуу),
+  // end — этап жабылгандан кийин, never — көрсөтүлбөйт
+  answersMode: { type: String, enum: ['finish', 'end', 'never'], default: 'finish' },
   published: { type: Boolean, default: false },
 }, { timestamps: true });
 
 const entrySchema = new Schema({
   contest: { type: ObjectId, ref: 'MeldeshContest', required: true },
   participant: { type: ObjectId, ref: 'MeldeshParticipant', required: true, index: true },
+  age: Number, // катталган учурдагы жашы — мелдеш бою ушул жаш тобунда калат
 }, { timestamps: true });
 entrySchema.index({ contest: 1, participant: 1 }, { unique: true });
 
@@ -103,7 +108,7 @@ const attemptSchema = new Schema({
   participant: { type: ObjectId, ref: 'MeldeshParticipant', required: true },
   contest: { type: ObjectId, ref: 'MeldeshContest', required: true, index: true },
   stage: { type: ObjectId, ref: 'MeldeshStage', required: true },
-  grade: Number, // катышуучунун классы тест башталган учурда
+  age: Number, // катышуучунун жаш тобу (Entry.age)
   questionIds: [ObjectId], // катышуучуга көрсөтүлгөн тартипте
   seed: { type: Number, default: 0 }, // жооптордун тартибин аралаштыруу үчүн
   answers: [answerSchema],
@@ -117,7 +122,7 @@ const attemptSchema = new Schema({
   durationMs: { type: Number, default: 0 },
 }, { timestamps: true });
 attemptSchema.index({ stage: 1, participant: 1 }, { unique: true });
-attemptSchema.index({ stage: 1, status: 1, grade: 1, score: -1, durationMs: 1 });
+attemptSchema.index({ stage: 1, status: 1, age: 1, score: -1, durationMs: 1 });
 
 module.exports = {
   Participant: mongoose.model('MeldeshParticipant', participantSchema, 'meldesh_participants'),

@@ -10,6 +10,7 @@ import { ErrorBox, FormError, Loading, Modal, Spinner } from '../components/ui';
 import { LangSwitch } from '../components/Layout';
 import Camel from '../components/Camel';
 import { CertificateLink } from '../components/StageRoute';
+import { AnswerList } from './Review';
 import { Confetti, Stars, starsFor, useCountUp } from '../components/Celebrate';
 
 // Ар бир жооп тамгасынын өз түсү — балдарга тандоо оңой
@@ -123,11 +124,15 @@ function Intro({ data, onStarted }) {
 const MOOD = ['result.low', 'result.ok', 'result.good', 'result.great'];
 
 function Result({ data }) {
-  const { t, to, lang } = useI18n();
+  const { t, to, lang, errText } = useI18n();
   const r = data.result;
   const s = data.stage;
   const ended = s.phase === 'ended';
-  const canReview = ended && s.showAnswers;
+  // Жооптор дароо ачык болсо — жыйынтыктын астында ошол замат көрсөтүлөт (Google Form сыяктуу)
+  const review = useLoad(
+    () => (data.reviewOpen ? api(`/stages/${s._id}/review`, { lang }).then((x) => x.data) : Promise.resolve(null)),
+    [s._id, lang, data.reviewOpen]
+  );
   const stars = starsFor(r.score, r.maxScore);
   const shown = useCountUp(r.score);
   // Конфетти — тест жаңы эле бүткөндө гана (кайра ачканда эмес)
@@ -164,15 +169,25 @@ function Result({ data }) {
             </div>
           )}
           {!ended && data.certificates && <p className="text-[15px] font-bold text-muted">{t('result.certLater')}</p>}
-          {canReview
-            ? <Link to={to(`/stage/${s._id}/review`)} className="btn btn-sky">{t('result.review')}</Link>
-            : s.showAnswers && <p className="text-[15px] font-bold text-muted">{t('result.reviewLater')}</p>}
+          {data.reviewOpen && (
+            <a href="#answers" className="btn btn-sky"><ListChecks className="size-5" aria-hidden />{t('result.review')}</a>
+          )}
+          {!data.reviewOpen && s.answersMode === 'end' && <p className="text-[15px] font-bold text-muted">{t('result.reviewLater')}</p>}
           <Link to={`${to(`/c/${data.contest._id}/rating`)}?stage=${s._id}`} className="btn btn-ghost">
             <Trophy className="size-5 text-saffron-dark" aria-hidden />{t('contest.rating')}
           </Link>
           <Link to={to(`/c/${data.contest._id}`)} className="btn btn-ghost">{t('result.toContest')}</Link>
         </div>
       </div>
+      {data.reviewOpen && (
+        <section id="answers" className="wrap max-w-xl scroll-mt-20 pb-14">
+          <h2 className="mb-1 text-[1.9rem]">{t('review.title')}</h2>
+          <p className="mb-4 font-bold text-muted">{t('review.lead')}</p>
+          {review.loading && !review.data && <Loading />}
+          {review.error && <ErrorBox text={errText(review.error)} onRetry={review.reload} retryLabel={t('common.retry')} />}
+          {review.data && <AnswerList questions={review.data.questions} />}
+        </section>
+      )}
     </Shell>
   );
 }

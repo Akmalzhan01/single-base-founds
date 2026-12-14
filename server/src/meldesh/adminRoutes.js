@@ -91,13 +91,16 @@ router.post('/upload', upload.single, catchAsync(async (req, res, next) => {
 
 // ---------- Мелдештер ----------
 
+const ageNum = (v) => Math.min(99, Math.max(0, Math.floor(Number(v)) || 0));
 const contestIn = (body) => ({
   title: i18nIn(body.title),
   description: i18nIn(body.description),
   image: imageUrl(body.image),
   status: ['draft', 'published', 'archived'].includes(body.status) ? body.status : 'draft',
   registrationOpen: body.registrationOpen !== false,
-  groupByGrade: body.groupByGrade !== false,
+  groupByAge: body.groupByAge !== false,
+  ageMin: ageNum(body.ageMin),
+  ageMax: ageNum(body.ageMax),
   certificates: body.certificates !== false,
 });
 
@@ -119,6 +122,7 @@ router.get('/contests', catchAsync(async (req, res) => {
 router.post('/contests', catchAsync(async (req, res, next) => {
   const data = contestIn(req.body);
   if (!data.title.ky) return next(new AppError('Аталышы (кыргызча) милдеттүү', 400));
+  if (data.ageMin && data.ageMax && data.ageMin > data.ageMax) return next(new AppError('Жаш чеги туура эмес: «баштап» «чейин»ден чоң', 400));
   res.status(201).json({ success: true, data: await Contest.create(data) });
 }));
 
@@ -151,6 +155,7 @@ router.put('/contests/:id', catchAsync(async (req, res, next) => {
   const contest = await byId(Contest, req.params.id);
   const data = contestIn(req.body);
   if (!data.title.ky) return next(new AppError('Аталышы (кыргызча) милдеттүү', 400));
+  if (data.ageMin && data.ageMax && data.ageMin > data.ageMax) return next(new AppError('Жаш чеги туура эмес: «баштап» «чейин»ден чоң', 400));
   contest.set(data);
   await contest.save();
   res.json({ success: true, data: contest });
@@ -170,10 +175,10 @@ router.delete('/contests/:id', catchAsync(async (req, res) => {
 router.get('/contests/:id/participants', catchAsync(async (req, res) => {
   const contest = await byId(Contest, req.params.id);
   const entries = await Entry.find({ contest: contest._id }).sort({ createdAt: -1 })
-    .populate('participant', 'firstName lastName phone grade isActive').lean();
+    .populate('participant', 'firstName lastName phone birthDate isActive').lean();
   res.json({
     success: true,
-    data: entries.filter((e) => e.participant).map((e) => ({ ...e.participant, joinedAt: e.createdAt })),
+    data: entries.filter((e) => e.participant).map((e) => ({ ...e.participant, age: e.age ?? svc.ageAt(e.participant.birthDate), joinedAt: e.createdAt })),
   });
 }));
 
@@ -202,7 +207,7 @@ const stageIn = (body, existing) => {
     shuffleQuestions: body.shuffleQuestions !== false,
     shuffleOptions: body.shuffleOptions !== false,
     advanceTop: Math.max(0, Math.floor(Number(body.advanceTop) || 0)),
-    showAnswers: body.showAnswers !== false,
+    answersMode: ['finish', 'end', 'never'].includes(body.answersMode) ? body.answersMode : 'finish',
     published: Boolean(body.published),
   };
   if (!data.title.ky) throw new AppError('Этаптын аталышы (кыргызча) милдеттүү', 400);
@@ -240,9 +245,9 @@ router.post('/contests/:id/stages', catchAsync(async (req, res) => {
 
 router.get('/stages/:id', catchAsync(async (req, res) => {
   const stage = await byId(Stage, req.params.id);
-  const contest = await Contest.findById(stage.contest).select('title groupByGrade').lean();
+  const contest = await Contest.findById(stage.contest).select('title groupByAge ageMin ageMax').lean();
   const attempts = await Attempt.countDocuments({ stage: stage._id });
-  res.json({ success: true, data: { ...stage.toObject(), contestTitle: contest?.title?.ky || '', groupByGrade: contest?.groupByGrade !== false, attempts } });
+  res.json({ success: true, data: { ...stage.toObject(), contestTitle: contest?.title?.ky || '', groupByAge: contest?.groupByAge !== false, ageMin: contest?.ageMin || 0, ageMax: contest?.ageMax || 0, attempts } });
 }));
 
 router.put('/stages/:id', catchAsync(async (req, res) => {
@@ -287,14 +292,14 @@ const sendResults = (res, format, filename, rows, header, line) => {
   return res.json({ success: true, data: rows });
 };
 
-const gradeQ = (v) => {
-  const g = Math.floor(Number(v));
-  return g >= 1 && g <= 11 ? g : undefined;
+const ageQ = (v) => {
+  const a = Math.floor(Number(v));
+  return a >= 1 && a <= 99 ? a : undefined;
 };
 
 router.get('/stages/:id/results', catchAsync(async (req, res) => {
   const stage = await byId(Stage, req.params.id);
-  const ranked = await phonesOf(await svc.stageRanking(stage._id, { grade: gradeQ(req.query.grade) }));
+  const ranked = await phonesOf(await svc.stageRanking(stage._id, { age: ageQ(req.query.age) }));
   const finishedIds = new Set(ranked.map((r) => String(r.participant)));
   // Азыр тест тапшырып жаткандар (али бүтө элек)
   const active = await Attempt.find({ stage: stage._id, status: 'active' }).populate('participant', 'firstName lastName phone').lean();
@@ -303,8 +308,8 @@ router.get('/stages/:id/results', catchAsync(async (req, res) => {
   const rows = ranked.map((r) => ({ ...r, attemptId: attemptOf.get(String(r.participant)) }));
   if (req.query.format === 'csv') {
     return sendResults(res, 'csv', `etap-${stage.order}`, rows,
-      ['Орун', 'Аты-жөнү', 'Класс', 'Телефон', 'Упай', 'Максимум', 'Туура', 'Убакыт'],
-      (r) => [r.rank, r.name, r.grade || '', `+${r.phone}`, r.score, r.maxScore, r.correctCount, fmtDuration(r.durationMs)]);
+      ['Орун', 'Аты-жөнү', 'Жашы', 'Телефон', 'Упай', 'Максимум', 'Туура', 'Убакыт'],
+      (r) => [r.rank, r.name, r.age || '', `+${r.phone}`, r.score, r.maxScore, r.correctCount, fmtDuration(r.durationMs)]);
   }
   res.json({
     success: true,
@@ -325,10 +330,10 @@ router.get('/stages/:id/results', catchAsync(async (req, res) => {
 router.get('/contests/:id/results', catchAsync(async (req, res) => {
   const contest = await byId(Contest, req.params.id);
   const stages = await Stage.find({ contest: contest._id }).select('_id').lean();
-  const rows = await phonesOf(await svc.contestRanking(contest._id, stages.map((s) => s._id), { grade: gradeQ(req.query.grade) }));
+  const rows = await phonesOf(await svc.contestRanking(contest._id, stages.map((s) => s._id), { age: ageQ(req.query.age) }));
   return sendResults(res, req.query.format, 'jalpy-reyting', rows,
-    ['Орун', 'Аты-жөнү', 'Класс', 'Телефон', 'Упай', 'Максимум', 'Этаптар', 'Убакыт'],
-    (r) => [r.rank, r.name, r.grade || '', `+${r.phone}`, r.score, r.maxScore, r.stages, fmtDuration(r.durationMs)]);
+    ['Орун', 'Аты-жөнү', 'Жашы', 'Телефон', 'Упай', 'Максимум', 'Этаптар', 'Убакыт'],
+    (r) => [r.rank, r.name, r.age || '', `+${r.phone}`, r.score, r.maxScore, r.stages, fmtDuration(r.durationMs)]);
 }));
 
 // Катышуучунун аракетин өчүрүү — техникалык көйгөйдөн кийин кайра тапшыруу үчүн
@@ -362,7 +367,7 @@ router.get('/participants', catchAsync(async (req, res) => {
   const n = new Map(entries.map((e) => [String(e._id), e.n]));
   res.json({
     success: true,
-    data: rows.map(({ tokenVersion, ...r }) => ({ ...r, contests: n.get(String(r._id)) || 0 })),
+    data: rows.map(({ tokenVersion, ...r }) => ({ ...r, age: svc.ageAt(r.birthDate), contests: n.get(String(r._id)) || 0 })),
     total,
     page,
     pages: Math.max(1, Math.ceil(total / limit)),
@@ -379,10 +384,10 @@ router.patch('/participants/:id', catchAsync(async (req, res, next) => {
     if (phone !== p.phone && (await Participant.exists({ phone }))) return next(new AppError('Бул телефон менен катышуучу бар', 409));
     p.phone = phone;
   }
-  if (req.body.grade !== undefined) {
-    const g = gradeQ(req.body.grade);
-    if (!g) return next(new AppError('Классты тандаңыз (1–11)', 400));
-    p.grade = g;
+  if (req.body.birthDate !== undefined) {
+    const d = svc.parseBirthDate(req.body.birthDate);
+    if (!d) return next(new AppError('Туулган күнү туура эмес (3–99 жаш)', 400));
+    p.birthDate = d;
   }
   if (req.body.isActive !== undefined) {
     p.isActive = Boolean(req.body.isActive);
