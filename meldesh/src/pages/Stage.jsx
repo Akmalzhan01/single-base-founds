@@ -12,6 +12,7 @@ import Camel from '../components/Camel';
 import { CertificateLink } from '../components/StageRoute';
 import { AnswerList } from './Review';
 import { Confetti, Stars, starsFor, useCountUp } from '../components/Celebrate';
+import { CountdownPanel } from '../components/Countdown';
 
 // Ар бир жооп тамгасынын өз түсү — балдарга тандоо оңой
 const TILE = [
@@ -61,7 +62,7 @@ function TopBar({ contest, back }) {
 }
 
 // ---------- Тест башталганга чейин ----------
-function Intro({ data, onStarted }) {
+function Intro({ data, onStarted, onRefresh }) {
   const { t, lang, errText } = useI18n();
   const s = data.stage;
   const [busy, setBusy] = useState(false);
@@ -88,7 +89,9 @@ function Intro({ data, onStarted }) {
           <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-tint px-3 py-1.5 font-extrabold text-sky-dark"><ListChecks className="size-5" aria-hidden />{t('stage.questions', { n: s.questionCount })}</span>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-berry-tint px-3 py-1.5 font-extrabold text-berry-dark"><Clock className="size-5" aria-hidden />{t('stage.minutes', { n: s.durationMinutes })}</span>
         </div>
-        <p className="mt-3 font-bold text-muted tnum">{t('stage.window', { a: fmtShort(s.startsAt, lang), b: fmtShort(s.endsAt, lang) })}</p>
+        {s.phase === 'ended'
+          ? <p className="mt-3 font-bold text-muted tnum">{t('stage.window', { a: fmtShort(s.startsAt, lang), b: fmtShort(s.endsAt, lang) })}</p>
+          : <CountdownPanel times={[s]} scope="stage" onChange={onRefresh} className="mt-4" />}
         {s.description && <p className="mt-4 whitespace-pre-line">{s.description}</p>}
 
         <section className="panel mt-6 p-5">
@@ -433,7 +436,7 @@ export default function Stage() {
     );
   }
   if (!data) return <Shell><Loading /></Shell>;
-  if (data.status === 'none') return <Intro data={data} onStarted={setData} />;
+  if (data.status === 'none') return <Intro data={data} onStarted={setData} onRefresh={() => reload({ silent: true })} />;
   if (data.status === 'active') return <Quiz data={data} onFinished={(d) => setData({ ...d, justFinished: true })} />;
   return <Result data={data} />;
 }

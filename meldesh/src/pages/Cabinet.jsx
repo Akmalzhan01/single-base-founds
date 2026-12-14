@@ -10,6 +10,7 @@ import { ErrorBox, Field, FormError, Loading, PasswordInput, Spinner } from '../
 import StageRoute from '../components/StageRoute';
 import BirthDatePicker from '../components/BirthDatePicker';
 import { OverallCard } from './Contest';
+import { CountdownChip } from '../components/Countdown';
 
 const AVATAR = ['bg-sky', 'bg-felt', 'bg-berry', 'bg-sun'];
 
@@ -177,6 +178,7 @@ export default function Cabinet() {
                 </Link>
               </header>
               <div className="p-5">
+                {c.stages.length > 0 && <div className="mb-4"><CountdownChip times={c.stages} onChange={() => reload({ silent: true })} /></div>}
                 {c.overall && <div className="mb-4"><OverallCard c={c} /></div>}
                 {c.stages.length
                   ? <StageRoute stages={c.stages} groupByAge={c.groupByAge} certificates={c.certificates} />

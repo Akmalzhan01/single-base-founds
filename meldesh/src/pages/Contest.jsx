@@ -9,6 +9,7 @@ import { ageRange, contestTone } from '../lib/contest';
 import { ErrorBox, FormError, Loading, Pill, Spinner } from '../components/ui';
 import StageRoute, { CertificateLink } from '../components/StageRoute';
 import NotFound from './NotFound';
+import { CountdownPanel } from '../components/Countdown';
 
 export function OverallCard({ c }) {
   const { t, lang } = useI18n();
@@ -101,6 +102,7 @@ export default function Contest() {
       </header>
 
       <div className="mt-6 grid gap-4">
+        <CountdownPanel times={c.stages} onChange={() => reload({ silent: true })} />
         <OverallCard c={c} />
         {c.registered ? (
           <p className="flex items-center gap-2 rounded-[20px] bg-felt-tint px-4 py-3 font-extrabold text-felt-ink">

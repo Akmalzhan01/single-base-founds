@@ -1,4 +1,6 @@
-// API'ге суроо: JSON кайтарат, ката болсо Error (message — сервердин коду же тексти, status — HTTP код)
+import { syncClock } from './clock';
+
+// API'ге суроо:JSON кайтарат, ката болсо Error (message — сервердин коду же тексти, status — HTTP код)
 export class ApiError extends Error {
   constructor(message, status) {
     super(message);
@@ -27,6 +29,7 @@ export async function api(path, { method = 'GET', body, lang } = {}) {
     /* бош жооп */
   }
   if (!res.ok || json?.success === false) throw new ApiError(json?.message || 'server', res.status);
+  syncClock(json?.serverNow || json?.data?.serverNow);
   return json;
 }
 

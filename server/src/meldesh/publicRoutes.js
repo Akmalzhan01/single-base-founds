@@ -155,6 +155,7 @@ const contestView = async (contest, lang, participant) => {
     finished,
     overall,
     stages: stages.map((s) => ({ ...svc.publicStage(s, lang), my: states.get(String(s._id)) || null })),
+    serverNow: new Date(),
   };
 };
 
@@ -172,6 +173,7 @@ router.get('/contests', auth.optionalParticipant, catchAsync(async (req, res) =>
   const countBy = new Map(counts.map((c) => [String(c._id), c.n]));
   res.json({
     success: true,
+    serverNow: new Date(),
     data: contests.map((c) => {
       const own = stages.filter((s) => String(s.contest) === String(c._id));
       return {
@@ -179,8 +181,10 @@ router.get('/contests', auth.optionalParticipant, catchAsync(async (req, res) =>
         participants: countBy.get(String(c._id)) || 0,
         registered: mine.has(String(c._id)),
         stageCount: own.length,
-        startsAt: own[0]?.startsAt || null,
+        startsAt: own.length ? own.reduce((m, s) => (s.startsAt < m ? s.startsAt : m), own[0].startsAt) : null,
         endsAt: own.length ? own.reduce((m, s) => (s.endsAt > m ? s.endsAt : m), own[0].endsAt) : null,
+        // Тескери эсеп үчүн этаптардын убактысы
+        times: own.map((s) => ({ order: s.order, startsAt: s.startsAt, endsAt: s.endsAt })),
         currentStage: own.find((s) => svc.stagePhase(s) === 'open')?._id || null,
       };
     }),

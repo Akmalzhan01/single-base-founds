@@ -4,7 +4,8 @@ import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useLoad } from '../lib/useLoad';
 import { ageRange, contestTone } from '../lib/contest';
-import { fmtDate } from '../lib/format';
+import { fmtShort } from '../lib/format';
+import { CountdownChip } from '../components/Countdown';
 import { ErrorBox, Loading, Pill } from '../components/ui';
 import Scene from '../components/Scene';
 
@@ -16,7 +17,7 @@ const STEPS = [
 
 const EDGE = { live: 'border-sun shadow-[0_6px_0_var(--color-sun-dark)]', open: 'shadow-[0_6px_0_var(--color-line)]', soon: 'shadow-[0_6px_0_var(--color-line)]', done: 'shadow-[0_6px_0_var(--color-line)] opacity-90' };
 
-export function ContestCard({ c, i }) {
+export function ContestCard({ c, i, onChange }) {
   const { t, to, lang } = useI18n();
   const st = contestTone(c);
   const ages = ageRange(c, t);
@@ -32,12 +33,13 @@ export function ContestCard({ c, i }) {
         <h3 className="mt-3 text-[1.55rem] group-hover:text-felt-ink">{c.title}</h3>
         <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-[15px] font-bold text-muted">
           {c.startsAt && (
-            <li className="flex items-center gap-1.5"><CalendarDays className="size-4 text-sky" aria-hidden />{fmtDate(c.startsAt, lang)}</li>
+            <li className="flex items-center gap-1.5 tnum"><CalendarDays className="size-4 text-sky" aria-hidden />{t('stage.window', { a: fmtShort(c.startsAt, lang), b: fmtShort(c.endsAt, lang) })}</li>
           )}
           {ages && <li className="flex items-center gap-1.5"><Cake className="size-4 text-saffron-dark" aria-hidden />{ages}</li>}
           <li className="flex items-center gap-1.5"><Flag className="size-4 text-berry" aria-hidden />{t('contest.stages', { n: c.stageCount })}</li>
           <li className="flex items-center gap-1.5"><Users className="size-4 text-felt" aria-hidden />{t('contest.participants', { n: c.participants })}</li>
         </ul>
+        {c.times?.length > 0 && <div className="mt-3"><CountdownChip times={c.times} onChange={onChange} /></div>}
       </div>
     </Link>
   );
@@ -55,7 +57,7 @@ export function ContestList({ heading = true }) {
       {loading && !data && <Loading />}
       {error && <ErrorBox text={errText(error)} onRetry={reload} retryLabel={t('common.retry')} />}
       {data && !data.length && <p className="panel p-6 text-muted">{t('home.empty')}</p>}
-      {active.map((c, i) => <ContestCard key={c._id} c={c} i={i} />)}
+      {active.map((c, i) => <ContestCard key={c._id} c={c} i={i} onChange={() => reload({ silent: true })} />)}
       {past.length > 0 && <h2 className="mt-6 text-2xl">{t('home.past')}</h2>}
       {past.map((c, i) => <ContestCard key={c._id} c={c} i={active.length + i} />)}
     </section>
