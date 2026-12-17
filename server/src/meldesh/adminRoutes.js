@@ -68,18 +68,133 @@ router.put('/me', catchAsync(async (req, res, next) => {
 
 // ---------- Жалпы көрсөткүчтөр ----------
 
+const TZ = 'Asia/Bishkek';
+const DAYS = 14;
+// Бишкек убактысы менен "YYYY-MM-DD" (графиктеги күндөр сервердин убакыт алкагына көз каранды болбосун)
+const dayKey = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+const perDay = (Model, field, match, since) => Model.aggregate([
+  { $match: { ...match, [field]: { $gte: since } } },
+  { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: `$${field}`, timezone: TZ } }, n: { $sum: 1 } } },
+]);
+
 router.get('/stats', catchAsync(async (req, res) => {
-  const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const [participants, newParticipants, contests, attempts, attemptsToday, openStages] = await Promise.all([
+  const now = new Date();
+  const dayAgo = new Date(now - 24 * 60 * 60 * 1000);
+  const weekAgo = new Date(now - 7 * 24 * 60 * 60 * 1000);
+  const since = new Date(now - DAYS * 24 * 60 * 60 * 1000);
+  const soon = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+  const [
+    participants, newParticipants, newWeek, contests, drafts, attempts, attemptsToday, activeNow,
+    coinAgg, pctAgg, regDays, doneDays, openStages, upcoming, recent, top, births, draftList, emptyStages,
+  ] = await Promise.all([
     Participant.countDocuments(),
     Participant.countDocuments({ createdAt: { $gte: dayAgo } }),
+    Participant.countDocuments({ createdAt: { $gte: weekAgo } }),
     Contest.countDocuments({ status: 'published' }),
+    Contest.countDocuments({ status: 'draft' }),
     Attempt.countDocuments({ status: 'finished' }),
-    Attempt.countDocuments({ startedAt: { $gte: dayAgo } }),
-    Stage.find({ published: true, startsAt: { $lte: new Date() }, endsAt: { $gte: new Date() } })
-      .populate('contest', 'title').select('title contest startsAt endsAt').lean(),
+    Attempt.countDocuments({ status: 'finished', finishedAt: { $gte: dayAgo } }),
+    Attempt.countDocuments({ status: 'active', deadline: { $gt: now } }),
+    CoinTx.aggregate([{ $match: { amount: { $gt: 0 } } }, { $group: { _id: null, sum: { $sum: '$amount' } } }]),
+    Attempt.aggregate([
+      { $match: { status: 'finished', maxScore: { $gt: 0 } } },
+      { $group: { _id: null, avg: { $avg: { $divide: ['$score', '$maxScore'] } }, correct: { $sum: '$correctCount' }, questions: { $sum: { $size: '$questionIds' } } } },
+    ]),
+    perDay(Participant, 'createdAt', {}, since),
+    perDay(Attempt, 'finishedAt', { status: 'finished' }, since),
+    Stage.find({ published: true, startsAt: { $lte: now }, endsAt: { $gte: now } })
+      .populate('contest', 'title status').select('title order contest startsAt endsAt durationMinutes questions._id').sort({ endsAt: 1 }).lean(),
+    Stage.find({ published: true, startsAt: { $gt: now, $lte: soon } })
+      .populate('contest', 'title status').select('title order contest startsAt endsAt durationMinutes questions._id').sort({ startsAt: 1 }).limit(6).lean(),
+    Attempt.find({ status: 'finished' }).sort({ finishedAt: -1 }).limit(8)
+      .populate('participant', 'firstName lastName').populate('contest', 'title').populate('stage', 'title order')
+      .select('participant contest stage score maxScore correctCount questionIds durationMs finishedAt').lean(),
+    Participant.find({ coins: { $gt: 0 } }).sort({ coins: -1, createdAt: 1 }).limit(5).select('firstName lastName coins birthDate').lean(),
+    Participant.find({ birthDate: { $ne: null } }).select('birthDate -_id').lean(),
+    Contest.find({ status: 'draft' }).sort({ updatedAt: -1 }).limit(5).select('title').lean(),
+    Stage.find({ 'questions.0': { $exists: false }, endsAt: { $gte: now } })
+      .populate('contest', 'title').select('title order contest published startsAt').sort({ startsAt: 1 }).limit(5).lean(),
   ]);
-  res.json({ success: true, data: { participants, newParticipants, contests, attempts, attemptsToday, openStages } });
+
+  // Ар бир этап: катталгандар, баштагандар, бүтүргөндөр, азыр тапшырып жаткандар
+  const stageIds = [...openStages, ...upcoming].map((s) => s._id);
+  const contestIds = [...new Set([...openStages, ...upcoming].map((s) => String(s.contest?._id)))]
+    .filter((id) => mongoose.isValidObjectId(id)).map((id) => new mongoose.Types.ObjectId(id));
+  const [byStage, byContest] = await Promise.all([
+    Attempt.aggregate([
+      { $match: { stage: { $in: stageIds } } },
+      { $group: {
+        _id: '$stage',
+        started: { $sum: 1 },
+        finished: { $sum: { $cond: [{ $eq: ['$status', 'finished'] }, 1, 0] } },
+        active: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'active'] }, { $gt: ['$deadline', now] }] }, 1, 0] } },
+        avg: { $avg: { $cond: [{ $and: [{ $eq: ['$status', 'finished'] }, { $gt: ['$maxScore', 0] }] }, { $divide: ['$score', '$maxScore'] }, null] } },
+      } },
+    ]),
+    Entry.aggregate([{ $match: { contest: { $in: contestIds } } }, { $group: { _id: '$contest', n: { $sum: 1 } } }]),
+  ]);
+  const st = new Map(byStage.map((x) => [String(x._id), x]));
+  const reg = new Map(byContest.map((x) => [String(x._id), x.n]));
+  const stageView = (s) => {
+    const x = st.get(String(s._id)) || {};
+    return {
+      _id: s._id, title: s.title?.ky, order: s.order,
+      contest: { _id: s.contest?._id, title: s.contest?.title?.ky || '—' },
+      startsAt: s.startsAt, endsAt: s.endsAt, durationMinutes: s.durationMinutes,
+      questionCount: s.questions?.length || 0,
+      registered: reg.get(String(s.contest?._id)) || 0,
+      started: x.started || 0, finished: x.finished || 0, active: x.active || 0,
+      avgPct: x.avg == null ? null : Math.round(x.avg * 100),
+    };
+  };
+
+  // Акыркы 14 күн (бүгүн да кошо), бош күндөр нөл менен
+  const regMap = new Map(regDays.map((d) => [d._id, d.n]));
+  const doneMap = new Map(doneDays.map((d) => [d._id, d.n]));
+  const daily = [];
+  for (let i = DAYS - 1; i >= 0; i -= 1) {
+    const key = dayKey(new Date(now - i * 24 * 60 * 60 * 1000));
+    daily.push({ day: key, registered: regMap.get(key) || 0, finished: doneMap.get(key) || 0 });
+  }
+
+  // Жаштар боюнча бөлүнүш
+  const ageCount = new Map();
+  for (const p of births) {
+    const a = svc.ageAt(p.birthDate);
+    if (a != null && a >= 3 && a <= 25) ageCount.set(a, (ageCount.get(a) || 0) + 1);
+  }
+  const ages = [...ageCount.entries()].sort((a, b) => a[0] - b[0]).map(([age, n]) => ({ age, n }));
+
+  res.json({
+    success: true,
+    data: {
+      participants, newParticipants, newWeek, contests, drafts, attempts, attemptsToday, activeNow,
+      coinsGiven: coinAgg[0]?.sum || 0,
+      avgPct: pctAgg[0] ? Math.round(pctAgg[0].avg * 100) : null,
+      correctPct: pctAgg[0]?.questions ? Math.round((pctAgg[0].correct / pctAgg[0].questions) * 100) : null,
+      daily,
+      openStages: openStages.map(stageView),
+      upcomingStages: upcoming.map(stageView),
+      recent: recent.map((a) => ({
+        _id: a._id,
+        participant: a.participant ? { _id: a.participant._id, name: svc.nameOf(a.participant) } : null,
+        contest: a.contest?.title?.ky || '—',
+        stage: a.stage ? { _id: a.stage._id, order: a.stage.order, title: a.stage.title?.ky } : null,
+        score: a.score, maxScore: a.maxScore, correctCount: a.correctCount, total: a.questionIds?.length || 0,
+        durationMs: a.durationMs, finishedAt: a.finishedAt,
+      })),
+      top: top.map((p) => ({ _id: p._id, name: svc.nameOf(p), coins: p.coins, age: svc.ageAt(p.birthDate) })),
+      ages,
+      attention: {
+        drafts: draftList.map((c) => ({ _id: c._id, title: c.title?.ky })),
+        emptyStages: emptyStages.map((s) => ({
+          _id: s._id, title: s.title?.ky, order: s.order, published: s.published, startsAt: s.startsAt,
+          contest: s.contest?.title?.ky || '—',
+        })),
+      },
+    },
+  });
 }));
 
 // ---------- Сүрөт жүктөө (Cloudinary) ----------
