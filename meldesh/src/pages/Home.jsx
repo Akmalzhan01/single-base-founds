@@ -9,10 +9,11 @@ import { CountdownChip } from '../components/Countdown';
 import { ErrorBox, Loading, Pill } from '../components/ui';
 import Scene from '../components/Scene';
 
+// Кантип катышат: үч кадам — бири-бирине жол менен туташкан бекеттер
 const STEPS = [
-  { key: 'home.how1', icon: UserPlus, bg: 'bg-sky-tint', fg: 'text-sky-dark' },
-  { key: 'home.how2', icon: PencilLine, bg: 'bg-sun-tint', fg: 'text-saffron-dark' },
-  { key: 'home.how3', icon: Gift, bg: 'bg-felt-tint', fg: 'text-felt-ink' },
+  { key: 'home.how1', icon: UserPlus, c: 'var(--color-sky)', edge: 'var(--color-sky-dark)' },
+  { key: 'home.how2', icon: PencilLine, c: 'var(--color-sun)', edge: 'var(--color-sun-dark)' },
+  { key: 'home.how3', icon: Gift, c: 'var(--color-felt)', edge: 'var(--color-felt-dark)' },
 ];
 
 const EDGE = { live: 'border-sun shadow-[0_6px_0_var(--color-sun-dark)]', open: 'shadow-[0_6px_0_var(--color-line)]', soon: 'shadow-[0_6px_0_var(--color-line)]', done: 'shadow-[0_6px_0_var(--color-line)] opacity-90' };
@@ -72,14 +73,19 @@ export default function Home() {
       <section className="wrap pt-8 pb-8">
         <h1 className="rise text-[2.5rem] sm:text-[3.2rem]">{t('home.title')}</h1>
         <p className="rise rise-2 mt-3 max-w-[34rem] text-[1.15rem] font-bold text-muted">{t('home.lead')}</p>
-        <ol className="mt-6 grid gap-3 sm:grid-cols-3">
+        <ol className="howto mt-8">
           {STEPS.map((s, i) => (
-            <li key={s.key} className={`rise rise-${i + 2} flex items-center gap-3 rounded-[20px] p-3 sm:flex-col sm:items-start sm:p-4 ${s.bg}`}>
-              <span className={`relative grid size-12 flex-none place-items-center rounded-2xl bg-white ${s.fg}`}>
-                <s.icon className="size-6" aria-hidden />
-                <span className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full bg-pine text-[13px] font-black text-white">{i + 1}</span>
+            <li key={s.key} className={`howto-step rise rise-${i + 2}`} style={{ '--c': s.c, '--edge': s.edge }}>
+              <span className="howto-node" aria-hidden>
+                <s.icon className="size-7" strokeWidth={2.4} />
+                <span className="howto-num">{i + 1}</span>
               </span>
-              <span className="font-extrabold leading-snug">{t(s.key)}</span>
+              <div className="howto-text">
+                <h3 className="text-[1.3rem] leading-tight">
+                  <span className="sr-only">{i + 1}. </span>{t(s.key)}
+                </h3>
+                <p className="mt-1 text-[16px] font-bold leading-snug text-muted">{t(`${s.key}d`)}</p>
+              </div>
             </li>
           ))}
         </ol>

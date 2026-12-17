@@ -326,3 +326,40 @@
 .reward-ready { animation: rewardin .6s cubic-bezier(.3, 1.4, .5, 1) both; }
 @keyframes rewardin { from { opacity: 0; transform: translateY(14px) scale(.97); } }
 @media (prefers-reduced-motion: reduce) { .reward-ready, .diploma-link { animation: none; transition: none; } }
+
+/* Бош бет: «кантип катышат» — үч бекет, ортосунда үзүк-үзүк жол */
+.howto { --road: #B3C7BB; display: grid; max-width: 56rem; }
+.howto-step { position: relative; display: grid; grid-template-columns: 4.25rem 1fr; align-items: start; gap: 1rem; padding-bottom: 1.75rem; }
+.howto-step:last-child { padding-bottom: 0; }
+.howto-step:not(:last-child)::before {
+  content: ''; position: absolute; left: 2.125rem; top: 4.9rem; bottom: .55rem;
+  border-left: 4px dashed var(--road); transform: translateX(-50%);
+}
+.howto-node {
+  position: relative; z-index: 1; display: grid; place-items: center;
+  width: 4.25rem; height: 4.25rem; border-radius: 50%;
+  background: var(--c); color: #fff; box-shadow: 0 5px 0 var(--edge);
+}
+.howto-step:nth-child(2) .howto-node { color: var(--color-pine); }
+.howto-num {
+  position: absolute; right: -.35rem; bottom: -.35rem;
+  display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%;
+  background: #fff; border: 3px solid var(--edge); color: var(--color-pine);
+  font-size: .95rem; font-weight: 900; line-height: 1;
+}
+.howto-text { padding-top: .55rem; }
+@media (min-width: 640px) {
+  .howto { grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
+  .howto-step { grid-template-columns: 1fr; justify-items: center; text-align: center; padding-bottom: 0; }
+  .howto-step:not(:last-child)::before {
+    left: calc(50% + 3.1rem); right: calc(-50% + 1.6rem); top: 2.125rem; bottom: auto;
+    border-left: 0; border-top: 4px dashed var(--road); transform: translateY(-50%);
+  }
+  /* жолдун учунда жебе */
+  .howto-step:not(:last-child)::after {
+    content: ''; position: absolute; top: 2.125rem; right: calc(-50% + 1.35rem);
+    width: .7rem; height: .7rem; border-top: 4px solid var(--road); border-right: 4px solid var(--road);
+    border-radius: 2px; transform: translateY(-50%) rotate(45deg);
+  }
+  .howto-text { padding-top: 0; max-width: 16rem; }
+}
