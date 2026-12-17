@@ -252,7 +252,7 @@ const publicStage = (s, lang) => ({
   questionCount: s.questions.length,
   maxScore: s.questions.reduce((sum, q) => sum + q.points, 0),
   advanceTop: s.advanceTop,
-  answersMode: s.answersMode || 'finish',
+  answersMode: 'end',
   phase: stagePhase(s),
 });
 
@@ -290,12 +290,10 @@ const isRegistered = async (contestId, participantId) => Boolean(await entryOf(c
 // Катышуучунун бул мелдештеги жаш тобу
 const entryAge = (entry, participant) => entry?.age ?? ageAt(participant?.birthDate);
 
-// Жоопторду көрүүгө болобу (аракет бүткөн болсо)
-const reviewOpen = (stage, attempt) => {
-  if (!attempt || attempt.status !== 'finished') return false;
-  const mode = stage.answersMode || 'finish';
-  return mode === 'finish' || (mode === 'end' && stagePhase(stage) === 'ended');
-};
+// Жоопторду көрүүгө болобу: тест бүткөн жана этап жабылган болсо (диплом менен бирге ачылат).
+// Этап ачык турганда жооптор жашыруун — бала башкаларга айтып бербеши үчүн.
+const reviewOpen = (stage, attempt) =>
+  Boolean(attempt && attempt.status === 'finished' && stagePhase(stage) === 'ended');
 
 module.exports = {
   LANGS,

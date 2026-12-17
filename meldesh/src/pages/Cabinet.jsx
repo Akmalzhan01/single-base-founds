@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { Cake, ChevronDown, Crown, Flag, Gift, LogOut, Medal, Phone, Settings, Trophy } from 'lucide-react';
+import { Award, Cake, ChevronDown, Crown, Download, Flag, Gift, ListChecks, LogOut, Medal, Phone, Settings, Trophy } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/auth';
@@ -13,6 +13,7 @@ import BirthDatePicker from '../components/BirthDatePicker';
 import { OverallCard } from './Contest';
 import { CountdownChip } from '../components/Countdown';
 import { useCountUp } from '../components/Celebrate';
+import { DiplomaThumb } from '../components/Diploma';
 
 const AVATAR = ['bg-sky', 'bg-felt', 'bg-berry', 'bg-sun'];
 
@@ -129,6 +130,45 @@ function Coins({ c }) {
   );
 }
 
+// Бүткөн этаптардын дипломдору: ар бир этап жабылганда жаңысы кошулат
+function Diplomas({ contests }) {
+  const { t, to, lang } = useI18n();
+  const { me } = useAuth();
+  const items = contests.flatMap((c) => (c.certificates === false ? [] : c.stages
+    .filter((s) => s.phase === 'ended' && s.my?.state === 'done' && s.my.rank)
+    .map((s) => ({ s, c }))))
+    .sort((a, b) => new Date(b.s.endsAt) - new Date(a.s.endsAt));
+  if (!items.length) return null;
+  const name = `${me.firstName} ${me.lastName}`;
+  return (
+    <section id="diplomas" className="mt-8 scroll-mt-20">
+      <h2 className="flex items-center gap-2 text-[1.8rem]"><Award className="size-7 flex-none text-saffron-dark" aria-hidden />{t('cabinet.diplomas')}</h2>
+      <p className="mt-1 mb-4 font-bold text-muted">{t('cabinet.diplomasLead')}</p>
+      <ul className="grid gap-4 sm:grid-cols-2">
+        {items.map(({ s, c }) => {
+          const href = `/api/meldesh/stages/${s._id}/certificate?lang=${lang}`;
+          const winner = s.my.rank <= 3;
+          return (
+            <li key={s._id} className="panel p-3">
+              <a href={href} download className="diploma-link block" aria-label={t(winner ? 'cert.diploma' : 'cert.certificate')}>
+                <DiplomaThumb rank={s.my.rank} name={name} />
+              </a>
+              <p className="mt-3 truncate text-[14px] font-extrabold text-muted">{c.title}</p>
+              <h3 className="text-[1.15rem] leading-snug">{t('stage.n', { n: s.order })}: {s.title}</h3>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <a href={href} download className={`btn btn-sm ${winner ? 'btn-sun' : 'btn-primary'}`}>
+                  <Download className="size-4" aria-hidden />{t('cabinet.download')}
+                </a>
+                <Link to={to(`/stage/${s._id}/review`)} className="btn btn-sm btn-ghost"><ListChecks className="size-4 text-sky" aria-hidden />{t('result.review')}</Link>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function Stat({ icon: Icon, value, label, tone }) {
   const n = useCountUp(typeof value === 'number' ? value : 0, 900);
   return (
@@ -154,7 +194,7 @@ export default function Cabinet() {
     if (me && !me.birthDate && !profileRef.current) { profileRef.current = true; setProfileOpen(true); }
   }, [me]);
   useEffect(() => {
-    if (hash === '#profile' || hash === '#coins') document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' });
+    if (['#profile', '#coins', '#diplomas'].includes(hash)) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' });
   }, [hash, data]);
 
   if (me === undefined) return <Loading />;
@@ -196,6 +236,8 @@ export default function Cabinet() {
       </section>
 
       {data?.coins && <Coins c={data.coins} />}
+
+      <Diplomas contests={contests} />
 
       {!me.birthDate && (
         <button

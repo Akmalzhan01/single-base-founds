@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { canReview } from '../lib/contest';
 import { Link } from 'react-router-dom';
-import { Award, Check, Clock, Download, ListChecks } from 'lucide-react';
+import { Award, Check, Clock, Download, ListChecks, Lock } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { fmtShort } from '../lib/format';
 import Camel from './Camel';
@@ -38,11 +38,18 @@ function StageAction({ s, certificates }) {
             ? t('state.doneAge', { score: my.score, max: my.maxScore, rank: my.rank, g: my.rankAge })
             : t('state.done', { score: my.score, max: my.maxScore, rank: my.rank })}
         </span>
-        {(ended || canReview(s)) && (
+        {ended ? (
           <div className="flex flex-wrap gap-2">
-            {ended && certificates && <CertificateLink href={`/api/meldesh/stages/${s._id}/certificate?lang=${lang}`} winner={my.rank <= 3} />}
-            {canReview(s) && <Link to={to(`/stage/${s._id}/review`)} className="btn btn-sm btn-ghost">{t('result.review')}</Link>}
+            {certificates && <CertificateLink href={`/api/meldesh/stages/${s._id}/certificate?lang=${lang}`} winner={my.rank <= 3} />}
+            {canReview(s) && (
+              <Link to={to(`/stage/${s._id}/review`)} className="btn btn-sm btn-sky"><ListChecks className="size-4" aria-hidden />{t('result.review')}</Link>
+            )}
           </div>
+        ) : (
+          <p className="flex items-center gap-1.5 text-[15px] font-bold text-muted">
+            <Lock className="size-4 flex-none text-saffron-dark" aria-hidden />
+            {t(certificates ? 'reward.opensAt' : 'reward.opensAtNoCert', { d: fmtShort(s.endsAt, lang) })}
+          </p>
         )}
       </div>
     );

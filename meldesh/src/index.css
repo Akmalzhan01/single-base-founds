@@ -273,3 +273,56 @@
 .coin-chip:hover svg { animation: coinspin .7s ease-in-out; }
 @keyframes coinspin { to { transform: rotateY(360deg); } }
 @media (prefers-reduced-motion: reduce) { .coin-flip, .coin-bump, .coin-chip:hover svg { animation: none !important; } }
+
+/* Дипломдун кичине көрүнүшү — PDFтин окшошу (шырдак алкак, ак кийиз, медаль) */
+.diploma-thumb {
+  container-type: inline-size;
+  aspect-ratio: 1.414;
+  padding: 4.4cqw;
+  border-radius: 8px;
+  background: radial-gradient(circle, #F6B92B 0 20%, transparent 24%) 0 0 / 4.4cqw 4.4cqw, radial-gradient(circle, #009746 0 16%, transparent 20%) 2.2cqw 2.2cqw / 4.4cqw 4.4cqw, #0C3D25;
+  box-shadow: 0 5px 0 rgba(12, 61, 37, .28);
+}
+.diploma-paper {
+  height: 100%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1.6cqw;
+  padding: 0 6cqw;
+  text-align: center;
+  background: #FFFCF3;
+  outline: .45cqw solid #C27F08;
+  outline-offset: -1.8cqw;
+}
+.diploma-medal {
+  display: grid; place-items: center;
+  width: 14cqw; height: 14cqw; border-radius: 50%;
+  background: var(--m); color: var(--i);
+  box-shadow: 0 0 0 1.1cqw var(--e);
+  font: 900 7.5cqw/1 var(--font-display);
+}
+.diploma-logo { width: 14cqw; height: 14cqw; border-radius: 50%; box-shadow: 0 0 0 1.1cqw #009746; }
+.diploma-title {
+  margin-top: 1cqw;
+  font: 900 7.4cqw/1 var(--font-display);
+  letter-spacing: .3em; margin-right: -.3em;
+  color: var(--color-felt-ink);
+}
+.diploma-title[data-win="true"] { color: #C27F08; }
+.diploma-name {
+  max-width: 100%;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  padding: 0 3cqw .8cqw;
+  border-bottom: .4cqw solid #C27F08;
+  font: 900 5cqw/1.2 var(--font-display);
+  color: var(--color-pine);
+}
+.diploma-line { width: 56cqw; height: 1.3cqw; border-radius: 1cqw; background: #ECE4CF; }
+.diploma-line-short { width: 38cqw; }
+.diploma-link { border-radius: 8px; transition: transform .2s cubic-bezier(.3, 1.5, .5, 1); }
+.diploma-link:hover { transform: rotate(-1.2deg) scale(1.015); }
+.diploma-link:focus-visible { outline: 3px solid var(--color-sky); outline-offset: 4px; }
+.reward-ready { animation: rewardin .6s cubic-bezier(.3, 1.4, .5, 1) both; }
+@keyframes rewardin { from { opacity: 0; transform: translateY(14px) scale(.97); } }
+@media (prefers-reduced-motion: reduce) { .reward-ready, .diploma-link { animation: none; transition: none; } }

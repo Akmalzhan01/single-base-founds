@@ -90,7 +90,8 @@ const stageSchema = new Schema({
   advanceTop: { type: Number, default: 0, min: 0 },
   // Катышуучу туура жоопторду качан көрөт: finish — тестти бүтүрөөр замат (Google Form сыяктуу),
   // end — этап жабылгандан кийин, never — көрсөтүлбөйт
-  answersMode: { type: String, enum: ['finish', 'end', 'never'], default: 'finish' },
+  // Эски талаа: азыр жооптор дайыма этап жабылгандан кийин ачылат (service.reviewOpen)
+  answersMode: { type: String, enum: ['finish', 'end', 'never'], default: 'end' },
   published: { type: Boolean, default: false },
 }, { timestamps: true });
 

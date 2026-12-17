@@ -10,8 +10,8 @@ export function contestTone(c) {
   return { tone: 'soon', key: 'status.soon' };
 }
 
-// Бүткөн этаптын жоопторун көрүүгө болобу
-export const canReview = (s) => s.answersMode === 'finish' || (s.answersMode === 'end' && s.phase === 'ended');
+// Жооптор жана диплом этап жабылгандан кийин ачылат
+export const canReview = (s) => s.phase === 'ended';
 
 // Мелдештин жаш чеги: "7–12 жаш", "10 жаштан баштап", "8 жашка чейин" же null
 export function ageRange(c, t) {

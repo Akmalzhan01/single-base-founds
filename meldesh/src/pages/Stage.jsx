@@ -8,7 +8,7 @@ import { useLoad } from '../lib/useLoad';
 import { fmtClock, fmtShort } from '../lib/format';
 import { ErrorBox, FormError, Loading, Modal, Spinner } from '../components/ui';
 import { LangSwitch } from '../components/Layout';
-import { CertificateLink } from '../components/StageRoute';
+import { Rewards } from '../components/Diploma';
 import { AnswerList } from './Review';
 import { Confetti, Stars, starsFor, useCountUp } from '../components/Celebrate';
 import { CountdownPanel } from '../components/Countdown';
@@ -143,12 +143,12 @@ function Balance({ c }) {
   );
 }
 
-function Result({ data }) {
+function Result({ data, onRefresh }) {
   const { t, to, lang, errText } = useI18n();
+  const { me } = useAuth();
   const r = data.result;
   const s = data.stage;
-  const ended = s.phase === 'ended';
-  // Жооптор дароо ачык болсо — жыйынтыктын астында ошол замат көрсөтүлөт (Google Form сыяктуу)
+  // Этап жабылганда жооптор жыйынтыктын астында чыгат
   const review = useLoad(
     () => (data.reviewOpen ? api(`/stages/${s._id}/review`, { lang }).then((x) => x.data) : Promise.resolve(null)),
     [s._id, lang, data.reviewOpen]
@@ -195,17 +195,16 @@ function Result({ data }) {
 
         {data.coins && <Balance c={data.coins} />}
 
+        <Rewards
+          stage={s}
+          rank={r.rank}
+          name={me ? `${me.firstName} ${me.lastName}` : ''}
+          certificates={data.certificates && Boolean(r.rank)}
+          reviewOpen={data.reviewOpen}
+          onRefresh={onRefresh}
+        />
+
         <div className="mt-7 grid gap-3">
-          {ended && data.certificates && r.rank && (
-            <div className="flex justify-center">
-              <CertificateLink href={`/api/meldesh/stages/${s._id}/certificate?lang=${lang}`} winner={r.rank <= 3} />
-            </div>
-          )}
-          {!ended && data.certificates && <p className="text-[15px] font-bold text-muted">{t('result.certLater')}</p>}
-          {data.reviewOpen && (
-            <a href="#answers" className="btn btn-sky"><ListChecks className="size-5" aria-hidden />{t('result.review')}</a>
-          )}
-          {!data.reviewOpen && s.answersMode === 'end' && <p className="text-[15px] font-bold text-muted">{t('result.reviewLater')}</p>}
           <Link to={`${to(`/c/${data.contest._id}/rating`)}?stage=${s._id}`} className="btn btn-ghost">
             <Trophy className="size-5 text-saffron-dark" aria-hidden />{t('contest.rating')}
           </Link>
@@ -469,5 +468,5 @@ export default function Stage() {
   if (!data) return <Shell><Loading /></Shell>;
   if (data.status === 'none') return <Intro data={data} onStarted={setData} onRefresh={() => reload({ silent: true })} />;
   if (data.status === 'active') return <Quiz data={data} onFinished={(d) => setData({ ...d, justFinished: true })} />;
-  return <Result data={data} />;
+  return <Result data={data} onRefresh={() => reload({ silent: true })} />;
 }

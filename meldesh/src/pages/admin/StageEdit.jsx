@@ -229,7 +229,6 @@ export default function StageEdit() {
       advanceTop: 0,
       shuffleQuestions: true,
       shuffleOptions: true,
-      answersMode: 'finish',
       published: false,
       questions: [],
       attempts: 0,
@@ -340,16 +339,9 @@ export default function StageEdit() {
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Toggle label="Сайтта көрсөтүү" hint="Өчүк болсо катышуучулар бул этапты көрбөйт" checked={form.published} onChange={(v) => update({ published: v })} />
-          <Field
-            label="Туура жоопторду качан көрсөтүү"
-            hint={(form.answersMode || 'finish') === 'finish' ? 'Эскертүү: этап ачык турганда бала жоопторду башкаларга айтып бериши мүмкүн' : undefined}
-          >
-            <select className="input" value={form.answersMode || 'finish'} onChange={(e) => update({ answersMode: e.target.value })}>
-              <option value="finish">Тест бүткөн замат</option>
-              <option value="end">Этап жабылгандан кийин</option>
-              <option value="never">Көрсөтүлбөсүн</option>
-            </select>
-          </Field>
+          <p className="rounded-xl bg-sky-tint px-3 py-2.5 text-sm font-semibold text-pine">
+            Туура жооптор жана диплом этап жабылган замат балага ачылат. Этап ачык турганда жооптор жашыруун.
+          </p>
           <Toggle label="Суроолорду аралаштыруу" hint="Ар бир катышуучуга башка тартипте" checked={form.shuffleQuestions} onChange={(v) => update({ shuffleQuestions: v })} />
           <Toggle label="Жоопторду аралаштыруу" checked={form.shuffleOptions} onChange={(v) => update({ shuffleOptions: v })} />
         </div>

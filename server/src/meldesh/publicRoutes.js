@@ -455,7 +455,7 @@ router.post('/stages/:id/finish', auth.requireParticipant, catchAsync(async (req
   res.json({ success: true, data: await attemptView(attempt, stage, contest, langOf(req)) });
 }));
 
-// Тест бүткөндөн кийин (же этап жабылгандан кийин — админдин тандоосу): туура жооптор жана өз жооптору
+// Этап жабылгандан кийин: туура жооптор жана өз жооптору
 router.get('/stages/:id/review', auth.requireParticipant, catchAsync(async (req, res, next) => {
   const { stage, contest } = await loadStage(req.params.id);
   let attempt = await Attempt.findOne({ stage: stage._id, participant: req.participant._id });

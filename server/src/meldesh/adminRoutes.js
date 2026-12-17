@@ -208,7 +208,7 @@ const stageIn = (body, existing) => {
     shuffleQuestions: body.shuffleQuestions !== false,
     shuffleOptions: body.shuffleOptions !== false,
     advanceTop: Math.max(0, Math.floor(Number(body.advanceTop) || 0)),
-    answersMode: ['finish', 'end', 'never'].includes(body.answersMode) ? body.answersMode : 'finish',
+    answersMode: 'end',
     published: Boolean(body.published),
   };
   if (!data.title.ky) throw new AppError('Этаптын аталышы (кыргызча) милдеттүү', 400);
