@@ -97,7 +97,7 @@ function Coins({ c }) {
         </div>
       </div>
       <p className="border-y-2 border-line bg-wool px-5 py-3 text-[14.5px] font-bold text-muted">
-        {t('coins.rules', { base: c.rules.base, per: c.rules.perCorrect, perfect: c.rules.perfect })}
+        {t('coins.rules')}
       </p>
       {c.history.length ? (
         <>

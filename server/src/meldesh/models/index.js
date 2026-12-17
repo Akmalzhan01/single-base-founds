@@ -71,7 +71,7 @@ const optionSchema = new Schema({
 const questionSchema = new Schema({
   text: { type: String, required: true, trim: true, maxlength: 4000 },
   image: { type: String, trim: true, default: '' },
-  points: { type: Number, default: 1, min: 0, max: 100 },
+  points: { type: Number, default: 1, min: 0, max: 10000 }, // туура жооп үчүн тыйын (админ белгилейт)
   options: { type: [optionSchema], validate: [(v) => v.length >= 2 && v.length <= 10, '2–10 жооп болушу керек'] },
 });
 

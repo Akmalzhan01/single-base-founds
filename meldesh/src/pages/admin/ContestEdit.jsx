@@ -94,7 +94,7 @@ function StagesTab({ contest }) {
                 <span>
                   <span className="block font-semibold">{s.order}-этап: {s.title.ky}</span>
                   <span className="block text-sm text-muted tnum">
-                    {fmtShort(s.startsAt)} — {fmtShort(s.endsAt)}, {s.durationMinutes} мүн, {s.questionCount} суроо, {s.maxScore} упай
+                    {fmtShort(s.startsAt)} — {fmtShort(s.endsAt)}, {s.durationMinutes} мүн, {s.questionCount} суроо, {s.maxScore} тыйын
                   </span>
                   <span className="block text-sm text-muted">
                     Тапшырды: {s.finished}{s.attempts > s.finished ? `, азыр тапшырып жатат: ${s.attempts - s.finished}` : ''}
@@ -182,7 +182,7 @@ function RankingTab({ contest }) {
             <thead className="border-b border-line text-muted">
               <tr>
                 <th className="px-4 py-2 font-medium">Орун</th><th className="px-4 py-2 font-medium">Аты-жөнү</th><th className="px-4 py-2 font-medium">Жашы</th><th className="px-4 py-2 font-medium">Телефон</th>
-                <th className="px-4 py-2 font-medium">Упай</th><th className="px-4 py-2 font-medium">Этап</th><th className="px-4 py-2 font-medium">Убакыт</th>
+                <th className="px-4 py-2 font-medium">Тыйын</th><th className="px-4 py-2 font-medium">Этап</th><th className="px-4 py-2 font-medium">Убакыт</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line tnum">

@@ -1,22 +1,14 @@
 // Тыйындар: бала ар бир этапка катышкан сайын чогултат.
-// Эреже бир жерде гана — сайт да ушул сандарды /cabinet аркылуу алат.
+// Тыйын саны суроолордон: ар бир суроого канча тыйын экенин админ белгилейт.
 const mongoose = require('mongoose');
 const { Participant, Attempt, CoinTx } = require('./models');
 
-const RULES = {
-  base: 10, // этапты бүтүргөнү үчүн (жок дегенде бир суроого жооп бериши керек)
-  perCorrect: 2, // ар бир туура жооп
-  perfect: 20, // баарына туура жооп берсе — кошумча
-};
-
-// Аракет үчүн канча тыйын: { base, correct, correctCount, perfect, total }
+// Ар бир суроонун тыйынын админ өзү белгилейт (Stage.questions[].points).
+// Бала туура жооп берген суроолордун тыйындары кошулат — бул этаптын упайы (attempt.score) менен бирдей.
+// Рейтинг да ушул тыйындар боюнча.
 const stageCoins = (attempt) => {
   if (!attempt || attempt.status !== 'finished') return null;
-  const answered = (attempt.answers?.length || 0) > 0;
-  const base = answered ? RULES.base : 0;
-  const correct = (attempt.correctCount || 0) * RULES.perCorrect;
-  const perfect = attempt.maxScore > 0 && attempt.score >= attempt.maxScore ? RULES.perfect : 0;
-  return { base, correct, correctCount: attempt.correctCount || 0, perfect, total: base + correct + perfect };
+  return { total: Math.round(attempt.score || 0), correctCount: attempt.correctCount || 0 };
 };
 
 // Баланс ар дайым журналдан кайра эсептелет — эч качан "жылып" кетпейт
@@ -41,7 +33,7 @@ const awardStage = async (attempt, { skipRecount = false } = {}) => {
     amount: parts.total,
     contest: attempt.contest,
     stage: attempt.stage,
-    parts: { base: parts.base, correct: parts.correct, correctCount: parts.correctCount, perfect: parts.perfect },
+    parts: { correctCount: parts.correctCount },
   };
   try {
     await CoinTx.updateOne({ attempt: attempt._id }, { $set: set }, { upsert: true });
@@ -64,15 +56,18 @@ const dropAttempts = async (filter) => {
   return rows.length;
 };
 
-// Тыйын системасы киргенге чейин бүткөн аракеттер үчүн да тыйын берилет (бир жолу, коркунучсуз)
+// Сервер ачылганда: журналды аракеттер менен шайкеш кылат — тыйыны жок же эски эреже менен
+// эсептелген аракеттер оңдолот (кайталап иштесе коркунучу жок)
 const backfill = async () => {
-  const have = await CoinTx.distinct('attempt', { kind: 'stage' });
-  const missing = await Attempt.find({ status: 'finished', _id: { $nin: have } })
-    .select('participant contest stage status answers score maxScore correctCount').lean();
-  if (!missing.length) return 0;
-  for (const a of missing) await awardStage(a, { skipRecount: true });
-  await Promise.all([...new Set(missing.map((a) => String(a.participant)))].map(recount));
-  return missing.length;
+  const txs = await CoinTx.find({ kind: 'stage' }).select('attempt amount').lean();
+  const have = new Map(txs.map((x) => [String(x.attempt), x.amount]));
+  const attempts = await Attempt.find({ status: 'finished' })
+    .select('participant contest stage status score maxScore correctCount').lean();
+  const stale = attempts.filter((a) => have.get(String(a._id)) !== stageCoins(a).total);
+  if (!stale.length) return 0;
+  for (const a of stale) await awardStage(a, { skipRecount: true });
+  await Promise.all([...new Set(stale.map((a) => String(a.participant)))].map(recount));
+  return stale.length;
 };
 
-module.exports = { RULES, stageCoins, recount, awardStage, dropAttempts, backfill };
+module.exports = { stageCoins, recount, awardStage, dropAttempts, backfill };

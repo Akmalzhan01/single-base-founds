@@ -10,6 +10,7 @@ import { ErrorBox, FormError, Loading, Pill, Spinner } from '../components/ui';
 import StageRoute, { CertificateLink } from '../components/StageRoute';
 import NotFound from './NotFound';
 import { CountdownPanel } from '../components/Countdown';
+import { Coin } from '../components/Coin';
 import { burst } from '../lib/motion';
 
 export function OverallCard({ c }) {
@@ -26,7 +27,7 @@ export function OverallCard({ c }) {
         <p className="text-[1.25rem] font-black leading-tight">
           {o.rankAge ? t('contest.overallPlaceAge', { rank: o.rank, g: o.rankAge }) : t('contest.overallPlace', { rank: o.rank })}
         </p>
-        <p className="font-bold text-muted tnum">{o.score}/{o.maxScore}</p>
+        <p className="flex items-center gap-1 font-extrabold text-pine tnum"><Coin className="size-5" />{t('coins.n', { n: o.score })}</p>
       </div>
       {c.finished && c.certificates && (
         <CertificateLink href={`/api/meldesh/contests/${c._id}/certificate?lang=${lang}`} winner={o.rank <= 3} overall />

@@ -276,7 +276,6 @@ router.get('/cabinet', auth.requireParticipant, catchAsync(async (req, res) => {
       contests: data,
       coins: {
         balance: me?.coins || 0,
-        rules: coins.RULES,
         history: txs.map((x) => ({
           _id: x._id,
           kind: x.kind,
@@ -288,6 +287,35 @@ router.get('/cabinet', auth.requireParticipant, catchAsync(async (req, res) => {
           stageOrder: x.stage?.order || null,
         })),
       },
+    },
+  });
+}));
+
+// ---------- Тыйын рейтинги (бардык мелдештер боюнча) ----------
+// Тыйыны бар балдар, көбү жогоруда. Тыйыны бирдей болсо — орду да бирдей (1, 1, 3...)
+router.get('/ratings/coins', auth.optionalParticipant, catchAsync(async (req, res) => {
+  const age = ageOf(req.query.age);
+  const all = await Participant.find({ isActive: true, coins: { $gt: 0 } })
+    .select('firstName lastName birthDate coins').sort({ coins: -1, createdAt: 1 }).lean();
+  const withAge = all.map((p) => ({ ...p, age: svc.ageAt(p.birthDate) }));
+  const ages = [...new Set(withAge.map((p) => p.age).filter(Boolean))].sort((a, b) => a - b);
+  const list = age ? withAge.filter((p) => p.age === age) : withAge;
+  let rank = 0;
+  const rows = list.map((p, i) => {
+    if (i === 0 || p.coins !== list[i - 1].coins) rank = i + 1;
+    return { rank, participant: p._id, name: `${p.firstName} ${p.lastName ? `${p.lastName[0]}.` : ''}`.trim(), age: p.age, coins: p.coins };
+  });
+  const mine = req.participant ? rows.find((r) => String(r.participant) === String(req.participant._id)) : null;
+  const LIMIT = 100;
+  res.json({
+    success: true,
+    data: {
+      rows: rows.slice(0, LIMIT).map((r) => ({ ...r, me: Boolean(mine && r === mine) })),
+      total: rows.length,
+      limited: rows.length > LIMIT,
+      ages,
+      me: mine ? { rank: mine.rank, coins: mine.coins } : null,
+      myAge: req.participant ? svc.ageAt(req.participant.birthDate) : null,
     },
   });
 }));
@@ -308,14 +336,8 @@ const coinsOf = async (attempt) => {
     CoinTx.findOne({ attempt: attempt._id }).lean(),
     Participant.findById(attempt.participant).select('coins').lean(),
   ]);
-  const parts = tx?.parts || coins.stageCoins(attempt);
   return {
-    earned: tx ? tx.amount : parts?.total || 0,
-    base: parts?.base || 0,
-    correct: parts?.correct || 0,
-    correctCount: parts?.correctCount || 0,
-    perfect: parts?.perfect || 0,
-    perCorrect: coins.RULES.perCorrect,
+    earned: tx ? tx.amount : coins.stageCoins(attempt)?.total || 0,
     balance: p?.coins || 0,
   };
 };

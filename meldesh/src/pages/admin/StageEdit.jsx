@@ -5,6 +5,7 @@ import { adminApi } from '../../lib/api';
 import { useLoad } from '../../lib/useLoad';
 import { fmtClock, fmtPhone, fmtShort, toLocalInput } from '../../lib/format';
 import { ErrorBox, Field, FormError, Loading, Modal, Pill, Spinner } from '../../components/ui';
+import { Coin } from '../../components/Coin';
 import { AgeFilter, I18nField, ImageInput, PHASE, PageHead, Toggle, errMsg } from './adminUi';
 
 let keySeq = 0;
@@ -61,10 +62,10 @@ function QuestionCard({ q, index, count, onChange, onRemove, onMove }) {
     <li className="panel p-4">
       <div className="flex items-center gap-2">
         <span className="font-semibold tnum">{index + 1}.</span>
-        <label className="ml-auto flex items-center gap-1.5 text-sm text-muted">
-          Упай
+        <label className="ml-auto flex items-center gap-1.5 text-sm font-medium text-saffron-dark" title="Бала бул суроого туура жооп берсе ушунча тыйын алат">
+          <Coin className="size-5" />Туура жооп үчүн
           <input
-            type="number" min="0" max="100" step="0.5" className="input input-sm w-20 tnum"
+            type="number" min="0" max="10000" step="1" className="input input-sm w-20 tnum"
             value={q.points} onChange={(e) => onChange({ ...q, points: e.target.value === '' ? '' : Number(e.target.value) })}
           />
         </label>
@@ -177,7 +178,7 @@ function Results({ stage }) {
             <thead className="border-b border-line text-muted">
               <tr>
                 <th className="px-4 py-2 font-medium">Орун</th><th className="px-4 py-2 font-medium">Аты-жөнү</th><th className="px-4 py-2 font-medium">Жашы</th><th className="px-4 py-2 font-medium">Телефон</th>
-                <th className="px-4 py-2 font-medium">Упай</th><th className="px-4 py-2 font-medium">Туура</th><th className="px-4 py-2 font-medium">Убакыт</th><th />
+                <th className="px-4 py-2 font-medium">Тыйын</th><th className="px-4 py-2 font-medium">Туура</th><th className="px-4 py-2 font-medium">Убакыт</th><th />
               </tr>
             </thead>
             <tbody className="divide-y divide-line tnum">
@@ -278,7 +279,7 @@ export default function StageEdit() {
         return;
       }
       setData(fromServer({ ...r.data, contestTitle: form.contestTitle, attempts: form.attempts }));
-      setMsg({ ok: r.rescored ? `Сакталды. ${r.rescored} катышуучунун упайы кайра эсептелди.` : 'Сакталды', err: '' });
+      setMsg({ ok: r.rescored ? `Сакталды. ${r.rescored} катышуучунун тыйыны кайра эсептелди.` : 'Сакталды', err: '' });
     } catch (err) {
       setMsg({ ok: '', err: errMsg(err) });
     } finally {
@@ -307,7 +308,7 @@ export default function StageEdit() {
 
       {form.attempts > 0 && (
         <p className="mb-4 rounded-2xl bg-saffron-tint px-4 py-3 text-sm">
-          Бул этапты {form.attempts} катышуучу баштаган. Суроону же туура жоопту өзгөртсөңүз, бүткөн тесттердин упайы автоматтык түрдө кайра эсептелет.
+          Бул этапты {form.attempts} катышуучу баштаган. Суроону же туура жоопту өзгөртсөңүз, бүткөн тесттердин тыйыны автоматтык түрдө кайра эсептелет.
           Суроону өчүрсөңүз, ал суроо эсептен чыгат.
         </p>
       )}
@@ -370,7 +371,7 @@ export default function StageEdit() {
       {(isNew || tab === 'questions') && (
         <section className={isNew ? 'mt-8' : ''}>
           {isNew && <h2 className="mb-3 text-xl">Суроолор</h2>}
-          <p className="mb-3 text-sm text-muted tnum">{form.questions.length} суроо, жалпы {maxScore} упай. Туура жоопту сол жактагы белги менен көрсөтүңүз.</p>
+          <p className="mb-3 text-sm text-muted tnum">{form.questions.length} суроо, баарына туура жооп берсе {maxScore} тыйын. Ар бир суроого канча тыйын берилерин өзүңүз белгилейсиз, рейтинг ушул тыйындар боюнча. Туура жоопту сол жактагы белги менен көрсөтүңүз.</p>
           <ol className="grid gap-3">
             {form.questions.map((q, i) => (
               <QuestionCard

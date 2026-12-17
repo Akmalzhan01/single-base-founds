@@ -5,6 +5,7 @@ import { useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/auth';
 import { useLoad } from '../lib/useLoad';
 import { ErrorBox, Loading } from '../components/ui';
+import { Coin } from '../components/Coin';
 import { QuestionImage } from './Stage';
 
 // Ар бир суроо: баланын жообу, туурабы-катабы жана туура жооп (Google Form'догудай)
@@ -29,7 +30,7 @@ export function AnswerList({ questions }) {
                 }`}
               >
                 {right ? <Check className="size-4" strokeWidth={3} aria-hidden /> : <X className="size-4" strokeWidth={3} aria-hidden />}
-                {right ? q.points : 0}/{q.points}
+                {right ? `+${q.points}` : 0}<Coin className="size-4" />
               </span>
             </div>
             <div className="px-4"><QuestionImage src={q.image} /></div>

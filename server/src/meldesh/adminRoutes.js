@@ -232,7 +232,7 @@ const stageIn = (body, existing) => {
       if (options.length > 10) throw new AppError(`${i + 1}-суроодо 10дон ашык жооп`, 400);
       if (!options.some((o) => o.correct)) throw new AppError(`${i + 1}-суроодо туура жооп белгиленген эмес`, 400);
       const points = Number(q.points);
-      return { ...keepId(q._id), text: str(q.text, 4000), image: imageUrl(q.image), points: Number.isFinite(points) ? Math.min(100, Math.max(0, points)) : 1, options };
+      return { ...keepId(q._id), text: str(q.text, 4000), image: imageUrl(q.image), points: Number.isFinite(points) ? Math.min(10000, Math.max(0, Math.round(points))) : 1, options };
     });
   }
   return data;

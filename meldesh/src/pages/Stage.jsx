@@ -128,50 +128,18 @@ function Intro({ data, onStarted, onRefresh }) {
 // ---------- Натыйжа ----------
 const MOOD = ['result.low', 'result.ok', 'result.good', 'result.great'];
 
-// Бул этап үчүн тапкан тыйындар: эмне үчүн канча — баланын өзү көрүп турат
+// Бардык тыйындар: тест бүткөндө баштагы сан да жаңыланат
 const GOLD = ['#FFC83D', '#F6B92B', '#FFE08A', '#FFFFFF'];
-function CoinCard({ c, fresh }) {
+function Balance({ c }) {
   const { t } = useI18n();
   const { setMe } = useAuth();
-  const n = useCountUp(c.earned, 1200);
-  const ref = useRef(null);
-  // Баштагы тыйын саны да жаңылансын
   useEffect(() => { setMe((m) => (m ? { ...m, coins: c.balance } : m)); }, [c.balance, setMe]);
-  useEffect(() => {
-    if (!fresh || !c.earned) return undefined;
-    const id = setTimeout(() => burst(ref.current?.querySelector('svg'), { colors: GOLD, count: 18, spread: 90, size: 11 }), 650);
-    return () => clearTimeout(id);
-  }, [fresh, c.earned]);
-  const rows = [
-    c.base > 0 && [t('coins.base'), c.base],
-    c.correct > 0 && [t('coins.correct', { n: c.correctCount, k: c.perCorrect }), c.correct],
-    c.perfect > 0 && [t('coins.perfect'), c.perfect],
-  ].filter(Boolean);
   return (
-    <section ref={ref} className="rise rise-4 mt-6 overflow-hidden rounded-[24px] border-2 border-sun bg-sun-tint text-left shadow-[0_5px_0_var(--color-sun)]">
-      <div className="flex items-center gap-4 px-5 pt-5">
-        <Coin className={`size-16 flex-none ${fresh ? 'coin-flip' : ''}`} />
-        <p className="font-extrabold text-saffron-dark">
-          <span className="block font-display text-[2.6rem] font-black leading-none text-pine tnum">+{n}</span>
-          {t('coins.earned')}
-        </p>
-      </div>
-      {rows.length > 0 ? (
-        <ul className="mt-3 grid gap-1.5 px-5 text-[15px] font-bold text-pine">
-          {rows.map(([label, v]) => (
-            <li key={label} className="flex items-baseline gap-2">
-              <span className="flex-1">{label}</span>
-              <span className="font-black text-felt-ink tnum">+{v}</span>
-            </li>
-          ))}
-        </ul>
-      ) : <p className="mt-3 px-5 text-[15px] font-bold text-pine">{t('coins.zero')}</p>}
-      <div className="mt-4 flex items-center gap-2 border-t-2 border-sun/60 bg-white/70 px-5 py-3 font-extrabold text-pine">
-        <span className="flex-1">{t('coins.balance')}</span>
-        <Coin className="size-6" />
-        <span className="text-[1.2rem] font-black tnum">{c.balance}</span>
-      </div>
-    </section>
+    <div className="rise rise-4 mt-6 flex items-center gap-2 rounded-[20px] border-2 border-sun bg-sun-tint px-5 py-3 text-left font-extrabold text-pine">
+      <span className="flex-1">{t('coins.balance')}</span>
+      <Coin className="size-7" />
+      <span className="text-[1.35rem] font-black tnum">{c.balance}</span>
+    </div>
   );
 }
 
@@ -189,6 +157,12 @@ function Result({ data }) {
   const shown = useCountUp(r.score);
   // Конфетти — тест жаңы эле бүткөндө гана (кайра ачканда эмес)
   const [fresh] = useState(() => Boolean(data.justFinished));
+  const bigRef = useRef(null);
+  useEffect(() => {
+    if (!fresh || !r.score) return undefined;
+    const id = setTimeout(() => burst(bigRef.current?.querySelector('svg'), { colors: GOLD, count: 18, spread: 90, size: 11 }), 700);
+    return () => clearTimeout(id);
+  }, [fresh, r.score]);
   return (
     <Shell>
       {fresh && stars > 0 && <Confetti />}
@@ -200,10 +174,12 @@ function Result({ data }) {
           <Mascot className="w-28" mood={stars >= 2 ? 'happy' : 'nod'} beat={fresh ? 1 : 0} />
         </div>
         <div className="mt-2"><Stars n={stars} label={`${stars}/3`} celebrate={fresh} /></div>
-        <p className="mt-4 font-display text-[5.5rem] leading-none font-black text-felt-ink tnum" aria-label={`${r.score}/${r.maxScore}`}>
-          {shown}<span className="text-[2.4rem] text-muted">/{r.maxScore}</span>
-        </p>
-        <p className="mt-1 font-extrabold text-muted">{t('result.score')}</p>
+        <div ref={bigRef} className="mt-4 flex items-center justify-center gap-3" aria-label={`+${r.score}`}>
+          <Coin className={`size-[4.5rem] flex-none ${fresh ? 'coin-flip' : ''}`} />
+          <span className="font-display text-[5rem] leading-none font-black text-felt-ink tnum">+{shown}</span>
+        </div>
+        <p className="mt-2 text-[1.2rem] font-extrabold text-saffron-dark">{t('result.score')}</p>
+        <p className="font-bold text-muted tnum">{t('result.of', { max: r.maxScore })}</p>
         <p className="rise rise-3 mx-auto mt-5 max-w-sm rounded-[20px] bg-sun-tint px-4 py-3 text-[1.15rem] font-extrabold text-pine">{t(MOOD[stars])}</p>
 
         <dl className="panel mt-6 grid grid-cols-2 divide-x-2 divide-line text-center">
@@ -217,7 +193,7 @@ function Result({ data }) {
           </div>
         </dl>
 
-        {data.coins && <CoinCard c={data.coins} fresh={fresh} />}
+        {data.coins && <Balance c={data.coins} />}
 
         <div className="mt-7 grid gap-3">
           {ended && data.certificates && r.rank && (
@@ -381,7 +357,7 @@ function Quiz({ data, onFinished }) {
         <fieldset key={q._id} className={dir < 0 ? 'q-enter-back' : 'q-enter'}>
           <legend className="w-full">
             <span className="block whitespace-pre-line text-[1.45rem] font-extrabold leading-snug">{q.text}</span>
-            {q.points !== 1 && <span className="mt-2 inline-block rounded-full bg-sun-tint px-3 py-0.5 text-[15px] font-extrabold text-saffron-dark">{t('quiz.points', { n: q.points })}</span>}
+            {q.points > 0 && <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-sun-tint py-0.5 pr-3 pl-1 text-[15px] font-extrabold text-saffron-dark"><Coin className="size-5" />{t('quiz.points', { n: q.points })}</span>}
           </legend>
           <QuestionImage src={q.image} />
           <div className="mt-6 grid gap-3">

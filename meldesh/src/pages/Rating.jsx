@@ -6,11 +6,12 @@ import { useAuth } from '../lib/auth';
 import { useLoad } from '../lib/useLoad';
 import { fmtClock } from '../lib/format';
 import { ErrorBox, Loading } from '../components/ui';
+import { Coin } from '../components/Coin';
 import NotFound from './NotFound';
 
 const PODIUM = { 1: 'bg-sun text-pine shadow-[0_3px_0_var(--color-sun-dark)]', 2: 'bg-[#DCE3E8] text-ink shadow-[0_3px_0_#A9B6BF]', 3: 'bg-[#F0C4A0] text-ink shadow-[0_3px_0_#C98E62]' };
 
-function Row({ r, showAge, t, i }) {
+export function Row({ r, showAge, t, i }) {
   return (
     <li
       style={{ animationDelay: `${Math.min(i, 12) * 0.035}s` }}
@@ -28,14 +29,14 @@ function Row({ r, showAge, t, i }) {
         </span>
       </span>
       <span className="text-right tnum">
-        <span className="block font-black">{r.score}<span className="font-bold text-muted">/{r.maxScore}</span></span>
-        <span className="block text-[13px] font-bold text-muted">{fmtClock(r.durationMs)}</span>
+        <span className="flex items-center justify-end gap-1 font-black"><Coin className="size-5" />{r.score}</span>
+        {r.durationMs !== undefined && <span className="block text-[13px] font-bold text-muted">{fmtClock(r.durationMs)}</span>}
       </span>
     </li>
   );
 }
 
-function Chips({ items, value, onChange, label }) {
+export function Chips({ items, value, onChange, label }) {
   return (
     <div className="-mx-4 overflow-x-auto px-4 py-1" role="tablist" aria-label={label}>
       <div className="flex w-max gap-2">
