@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useState } from 'react';
+import { Star } from 'lucide-react';
 import { reduced } from '../lib/motion';
+import { useI18n } from '../lib/i18n';
 
 // Three.js өзүнчө жүктөлөт — башка беттерди оорлотпойт
 const Hero3D = lazy(() => import('./Hero3D'));
@@ -50,9 +52,37 @@ function Cloud({ className, y, s = 1 }) {
   );
 }
 
+// WebGL бар болсо — 3D дүйнө жана кичинекей оюн; жок болсо (же кыймыл азайтылса) — жөнөкөй сүрөт
 export default function Scene() {
+  const { t } = useI18n();
   const [gl, setGl] = useState(() => typeof window !== 'undefined' && !reduced() && canGL());
+  const [ready, setReady] = useState(false);
+  const [stars, setStars] = useState(0);
+  const [won, setWon] = useState(false);
   const fail = useCallback(() => setGl(false), []);
+  const onReady = useCallback(() => setReady(true), []);
+
+  if (gl) {
+    return (
+      <div className="scene scene-3d" aria-hidden="true">
+        <Suspense fallback={null}>
+          <Hero3D onFail={fail} onReady={onReady} onStars={setStars} onWin={setWon} />
+        </Suspense>
+        {ready && (
+          <div className={`scene-hud ${won ? 'scene-hud-win' : ''}`}>
+            <span className="flex gap-0.5">
+              {[0, 1, 2].map((i) => (
+                <Star key={i} className={`size-5 ${i < stars ? 'hud-star-on' : 'text-line'}`} fill={i < stars ? '#FFC83D' : 'none'} strokeWidth={2.5} />
+              ))}
+            </span>
+            <span>{t(won ? 'scene.win' : 'scene.hint')}</span>
+          </div>
+        )}
+        <div className="oimo" />
+      </div>
+    );
+  }
+
   return (
     <div className="scene" aria-hidden="true">
       <svg viewBox="0 0 400 200" preserveAspectRatio="xMidYMax slice">
@@ -95,7 +125,6 @@ export default function Scene() {
           </g>
         </g>
       </svg>
-      {gl && <Suspense fallback={null}><Hero3D onFail={fail} /></Suspense>}
       <div className="oimo" />
     </div>
   );
