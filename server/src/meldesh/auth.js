@@ -5,10 +5,14 @@ const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/appError');
 const { Participant, Admin } = require('./models');
 
+// days — акыркы киргенден кийин канча күн кирген бойдон калат. Refresh token жок:
+// колдонуучу сайтка кирип турса, cookie күнүнө бир жолу өзү жаңыланат (sliding session),
+// ошондуктан бала кайра-кайра сырсөз терип отурбайт. Админ 7 күн кирбесе гана чыгып калат.
 const KINDS = {
-  participant: { cookie: 'meldesh_token', typ: 'meldesh-p', Model: Participant, days: 60 },
+  participant: { cookie: 'meldesh_token', typ: 'meldesh-p', Model: Participant, days: 365 },
   admin: { cookie: 'meldesh_admin', typ: 'meldesh-a', Model: Admin, days: 7 },
 };
+const RENEW_AFTER_S = 24 * 60 * 60;
 
 const setAuthCookie = (res, kind, doc) => {
   const k = KINDS[kind];
@@ -28,8 +32,8 @@ const clearAuthCookie = (res, kind) => {
   res.cookie(KINDS[kind].cookie, '', { httpOnly: true, path: '/', expires: new Date(0) });
 };
 
-// Токенди текшерип, документти кайтарат (же null)
-const readUser = async (req, kind) => {
+// Токенди текшерип, документти кайтарат (же null). res берилсе, эскирген токенди жаңылайт
+const readUser = async (req, kind, res) => {
   const k = KINDS[kind];
   const token = req.cookies?.[k.cookie];
   if (!token) return null;
@@ -42,11 +46,12 @@ const readUser = async (req, kind) => {
   if (payload.typ !== k.typ) return null;
   const doc = await k.Model.findById(payload.id);
   if (!doc || !doc.isActive || (doc.tokenVersion || 0) !== (payload.v || 0)) return null;
+  if (res && !res.headersSent && Date.now() / 1000 - (payload.iat || 0) > RENEW_AFTER_S) setAuthCookie(res, kind, doc);
   return doc;
 };
 
 const requireParticipant = catchAsync(async (req, res, next) => {
-  const user = await readUser(req, 'participant');
+  const user = await readUser(req, 'participant', res);
   if (!user) return next(new AppError('auth_required', 401));
   req.participant = user;
   next();
@@ -54,12 +59,12 @@ const requireParticipant = catchAsync(async (req, res, next) => {
 
 // Кирген болсо req.participant коюлат, болбосо улантат
 const optionalParticipant = catchAsync(async (req, res, next) => {
-  req.participant = await readUser(req, 'participant');
+  req.participant = await readUser(req, 'participant', res);
   next();
 });
 
 const requireAdmin = catchAsync(async (req, res, next) => {
-  const admin = await readUser(req, 'admin');
+  const admin = await readUser(req, 'admin', res);
   if (!admin) return next(new AppError('Кириңиз', 401));
   req.admin = admin;
   next();
