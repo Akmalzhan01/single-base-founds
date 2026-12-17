@@ -105,6 +105,7 @@ entrySchema.index({ contest: 1, participant: 1 }, { unique: true });
 const answerSchema = new Schema({
   question: { type: ObjectId, required: true },
   option: { type: ObjectId, required: true },
+  at: Date, // жоопту качан берди (акыркы жолу өзгөрткөн убакыт) — админ көрөт
 }, { _id: false });
 
 const attemptSchema = new Schema({

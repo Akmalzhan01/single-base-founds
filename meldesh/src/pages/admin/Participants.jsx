@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { adminApi } from '../../lib/api';
 import { useLoad } from '../../lib/useLoad';
 import { fmtDate, fmtDateTime, fmtPhone } from '../../lib/format';
@@ -6,7 +7,7 @@ import { Coin } from '../../components/Coin';
 import { ErrorBox, Field, FormError, Loading, Modal, Spinner } from '../../components/ui';
 import { PageHead, errMsg } from './adminUi';
 
-function EditModal({ p, onClose, onSaved }) {
+export function EditModal({ p, onClose, onSaved }) {
   const [form, setForm] = useState({ firstName: p.firstName, lastName: p.lastName, phone: p.phone, birthDate: p.birthDate ? String(p.birthDate).slice(0, 10) : '', password: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -50,7 +51,7 @@ function EditModal({ p, onClose, onSaved }) {
 }
 
 // Тыйындар: тарыхы жана кол менен берүү (мисалы, жеңүүчүгө белек) же кайтарып алуу
-function CoinsModal({ p, onClose, onSaved }) {
+export function CoinsModal({ p, onClose, onSaved }) {
   const { data, error, reload } = useLoad(() => adminApi(`/participants/${p._id}/coins`).then((r) => r.data), [p._id]);
   const [form, setForm] = useState({ amount: '', note: '' });
   const [busy, setBusy] = useState(false);
@@ -154,7 +155,10 @@ export default function Participants() {
               <tbody className="divide-y divide-line">
                 {data.data.map((p) => (
                   <tr key={p._id} className={p.isActive ? '' : 'bg-danger-tint/50'}>
-                    <td className="px-4 py-2">{p.firstName} {p.lastName}{!p.isActive && <span className="ml-2 text-danger">(бөгөттөлгөн)</span>}</td>
+                    <td className="px-4 py-2">
+                      <Link to={`/admin/participants/${p._id}`} className="font-medium text-ink hover:text-felt-ink">{p.firstName} {p.lastName}</Link>
+                      {!p.isActive && <span className="ml-2 text-danger">(бөгөттөлгөн)</span>}
+                    </td>
                     <td className="px-4 py-2 tnum">{p.age ?? '—'}</td>
                     <td className="px-4 py-2 whitespace-nowrap tnum"><a href={`tel:+${p.phone}`}>{fmtPhone(p.phone)}</a></td>
                     <td className="px-4 py-2 tnum">{p.contests}</td>
@@ -165,6 +169,7 @@ export default function Participants() {
                     </td>
                     <td className="px-4 py-2 whitespace-nowrap text-muted">{fmtDate(p.createdAt)}</td>
                     <td className="px-4 py-2 text-right whitespace-nowrap">
+                      <Link to={`/admin/participants/${p._id}`} className="mr-3 font-medium text-felt-ink hover:underline">Толугураак</Link>
                       <button type="button" className="mr-3 font-medium text-felt-ink hover:underline" onClick={() => setEditing(p)}>Өзгөртүү</button>
                       <button type="button" className={p.isActive ? 'text-danger hover:underline' : 'text-felt-ink hover:underline'} onClick={() => toggle(p)}>
                         {p.isActive ? 'Бөгөттөө' : 'Ачуу'}

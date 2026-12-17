@@ -443,7 +443,7 @@ router.put('/stages/:id/answer', auth.requireParticipant, catchAsync(async (req,
   if (!q || !q.options.id(option)) return next(new AppError('bad_request', 400));
   // Атомдук жаңылоо: бир суроого бир гана жооп
   await Attempt.updateOne({ _id: attempt._id, status: 'active' }, { $pull: { answers: { question: q._id } } });
-  await Attempt.updateOne({ _id: attempt._id, status: 'active' }, { $push: { answers: { question: q._id, option } } });
+  await Attempt.updateOne({ _id: attempt._id, status: 'active' }, { $push: { answers: { question: q._id, option, at: new Date() } } });
   res.json({ success: true });
 }));
 

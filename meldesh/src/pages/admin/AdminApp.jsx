@@ -10,6 +10,8 @@ import Contests from './Contests';
 import ContestEdit from './ContestEdit';
 import StageEdit from './StageEdit';
 import Participants from './Participants';
+import ParticipantDetail from './ParticipantDetail';
+import AttemptDetail from './AttemptDetail';
 import Admins from './Admins';
 import AdminProfile from './AdminProfile';
 
@@ -127,6 +129,8 @@ export default function AdminApp() {
           <Route path="contests/:contestId/stages/new" element={<StageEdit />} />
           <Route path="stages/:id" element={<StageEdit />} />
           <Route path="participants" element={<Participants />} />
+          <Route path="participants/:id" element={<ParticipantDetail />} />
+          <Route path="attempts/:id" element={<AttemptDetail />} />
           <Route path="admins" element={admin.role === 'owner' ? <Admins /> : <Navigate to="/admin" replace />} />
           <Route path="profile" element={<AdminProfile />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, Download, FileText, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { adminApi } from '../../lib/api';
 import { useLoad } from '../../lib/useLoad';
@@ -185,13 +185,14 @@ function Results({ stage }) {
               {data.rows.map((r) => (
                 <tr key={r.attemptId} className={stage.advanceTop > 0 && r.rank === stage.advanceTop && (age || !stage.groupByAge) ? 'border-b-2 border-b-saffron' : ''}>
                   <td className="px-4 py-2 font-semibold">{r.rank}</td>
-                  <td className="px-4 py-2">{r.name}</td>
+                  <td className="px-4 py-2"><Link to={`/admin/participants/${r.participant}`} className="text-ink hover:text-felt-ink">{r.name}</Link></td>
                   <td className="px-4 py-2">{r.age || '—'}</td>
                   <td className="px-4 py-2 whitespace-nowrap">{fmtPhone(r.phone)}</td>
                   <td className="px-4 py-2">{r.score}/{r.maxScore}</td>
                   <td className="px-4 py-2">{r.correctCount}</td>
                   <td className="px-4 py-2">{fmtClock(r.durationMs)}</td>
-                  <td className="px-4 py-2 text-right">
+                  <td className="px-4 py-2 text-right whitespace-nowrap">
+                    <Link to={`/admin/attempts/${r.attemptId}`} className="mr-3 font-medium text-felt-ink hover:underline">Жооптору</Link>
                     <button type="button" className="text-danger hover:underline" onClick={() => reset(r.attemptId, r.name)}>Кайра тапшыртуу</button>
                   </td>
                 </tr>

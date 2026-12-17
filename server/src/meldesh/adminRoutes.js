@@ -431,6 +431,161 @@ router.get('/participants/:id/coins', catchAsync(async (req, res) => {
   });
 }));
 
+// Бир катышуучунун толук тарыхы: кайсы мелдештерге катталды, ар бир этапта канча тыйын,
+// канча туура, канча убакытта тапшырды, кайсы орунда
+router.get('/participants/:id/detail', catchAsync(async (req, res) => {
+  const p = await byId(Participant, req.params.id);
+  const [entries, attemptsAll] = await Promise.all([
+    Entry.find({ participant: p._id }).lean(),
+    Attempt.find({ participant: p._id }).select('_id contest').lean(),
+  ]);
+  const contestIds = [...new Set([...entries, ...attemptsAll].map((x) => String(x.contest)))];
+  const [contests, stages] = await Promise.all([
+    Contest.find({ _id: { $in: contestIds } }).lean(),
+    Stage.find({ contest: { $in: contestIds } })
+      .select('contest order title startsAt endsAt durationMinutes published questions._id questions.points').lean(),
+  ]);
+  await svc.finalizeExpired(stages.map((s) => s._id)); // убактысы бүткөн аракеттер жыйынтыкталат
+  const attempts = await Attempt.find({ participant: p._id }).lean();
+  const txs = await CoinTx.find({ participant: p._id, kind: 'stage' }).select('attempt amount').lean();
+  const coinOf = new Map(txs.map((x) => [String(x.attempt), x.amount]));
+  const attemptOf = new Map(attempts.map((a) => [String(a.stage), a]));
+  const entryOf = new Map(entries.map((e) => [String(e.contest), e]));
+
+  const out = [];
+  for (const c of contests) {
+    const list = stages.filter((s) => String(s.contest) === String(c._id)).sort((a, b) => a.order - b.order || a.startsAt - b.startsAt);
+    const entry = entryOf.get(String(c._id));
+    const age = svc.entryAge(entry, p);
+    const rows = [];
+    for (const s of list) {
+      const a = attemptOf.get(String(s._id));
+      let attempt = null;
+      if (a) {
+        const place = a.status === 'finished' ? await svc.rankOf(a, c) : {};
+        attempt = {
+          _id: a._id,
+          status: a.status,
+          startedAt: a.startedAt,
+          finishedAt: a.finishedAt || null,
+          deadline: a.deadline,
+          durationMs: a.durationMs,
+          score: a.score,
+          maxScore: a.maxScore,
+          correctCount: a.correctCount,
+          total: a.questionIds.length,
+          answered: a.answers.length,
+          coins: coinOf.get(String(a._id)) ?? null,
+          ...place,
+        };
+      }
+      rows.push({
+        _id: s._id,
+        order: s.order,
+        title: svc.pick(s.title, 'ky'),
+        startsAt: s.startsAt,
+        endsAt: s.endsAt,
+        phase: svc.stagePhase(s),
+        published: s.published,
+        durationMinutes: s.durationMinutes,
+        questionCount: s.questions.length,
+        maxScore: s.questions.reduce((n, q) => n + (q.points || 0), 0),
+        attempt,
+      });
+    }
+    const overall = rows.some((r) => r.attempt?.status === 'finished')
+      ? await svc.contestRankOf(c, list.map((s) => s._id), p._id, age)
+      : null;
+    out.push({
+      _id: c._id,
+      title: svc.pick(c.title, 'ky'),
+      status: c.status,
+      registered: Boolean(entry),
+      joinedAt: entry?.createdAt || null,
+      age: age ?? null,
+      groupByAge: svc.byAge(c),
+      overall: overall && { rank: overall.rank, rankAge: overall.rankAge, total: overall.total, score: overall.score, maxScore: overall.maxScore, durationMs: overall.durationMs, stages: overall.stages },
+      stages: rows,
+    });
+  }
+  // Жаңы катталгандары жогоруда
+  out.sort((a, b) => new Date(b.joinedAt || 0) - new Date(a.joinedAt || 0));
+
+  const done = attempts.filter((a) => a.status === 'finished');
+  const ranks = out.flatMap((c) => c.stages.map((s) => s.attempt?.rank).filter(Boolean));
+  const { password, tokenVersion, ...info } = p.toObject();
+  res.json({
+    success: true,
+    data: {
+      participant: { ...info, age: svc.ageAt(p.birthDate), coins: p.coins || 0 },
+      summary: {
+        contests: out.filter((c) => c.registered).length,
+        stagesDone: done.length,
+        coinsFromStages: done.reduce((n, a) => n + (coinOf.get(String(a._id)) || 0), 0),
+        bestRank: ranks.length ? Math.min(...ranks) : null,
+        correct: done.reduce((n, a) => n + a.correctCount, 0),
+        questions: done.reduce((n, a) => n + a.questionIds.length, 0),
+        timeMs: done.reduce((n, a) => n + (a.durationMs || 0), 0),
+        lastActivity: attempts.reduce((m, a) => (a.startedAt > m ? a.startedAt : m), null),
+      },
+      contests: out,
+    },
+  });
+}));
+
+// Бир аракеттин деталы: ар бир суроо, баланын жообу, туура жооп, канча тыйын жана качан жооп берди
+router.get('/attempts/:id', catchAsync(async (req, res) => {
+  let attempt = await byId(Attempt, req.params.id);
+  const stage = await byId(Stage, attempt.stage);
+  if (attempt.status === 'active' && attempt.deadline < new Date()) attempt = await svc.finalize(attempt, stage);
+  const [participant, contest] = await Promise.all([
+    Participant.findById(attempt.participant).select('firstName lastName phone').lean(),
+    Contest.findById(attempt.contest).select('title groupByAge').lean(),
+  ]);
+  const chosen = new Map(attempt.answers.map((a) => [String(a.question), a]));
+  const byQ = new Map(stage.questions.map((q) => [String(q._id), q]));
+  const start = attempt.startedAt.getTime();
+  const place = attempt.status === 'finished' ? await svc.rankOf(attempt, contest) : {};
+  res.json({
+    success: true,
+    data: {
+      _id: attempt._id,
+      participant: participant && { _id: participant._id, name: svc.nameOf(participant), phone: participant.phone },
+      contest: { _id: attempt.contest, title: contest ? svc.pick(contest.title, 'ky') : '—' },
+      stage: { _id: stage._id, order: stage.order, title: svc.pick(stage.title, 'ky'), durationMinutes: stage.durationMinutes },
+      status: attempt.status,
+      startedAt: attempt.startedAt,
+      finishedAt: attempt.finishedAt || null,
+      deadline: attempt.deadline,
+      durationMs: attempt.durationMs,
+      score: attempt.score,
+      maxScore: attempt.maxScore,
+      correctCount: attempt.correctCount,
+      age: attempt.age || null,
+      ...place,
+      questions: attempt.questionIds.map((qid, i) => {
+        const q = byQ.get(String(qid));
+        if (!q) return { n: i + 1, missing: true };
+        const ans = chosen.get(String(qid));
+        const right = q.options.find((o) => o.correct);
+        const isRight = Boolean(ans && right && String(ans.option) === String(right._id));
+        return {
+          n: i + 1,
+          _id: q._id,
+          text: q.text,
+          image: q.image || '',
+          points: q.points,
+          earned: isRight ? q.points : 0,
+          right: isRight,
+          chosen: ans ? String(ans.option) : null,
+          atMs: ans?.at ? new Date(ans.at).getTime() - start : null,
+          options: q.options.map((o) => ({ _id: o._id, text: o.text, correct: o.correct })),
+        };
+      }),
+    },
+  });
+}));
+
 router.post('/participants/:id/coins', catchAsync(async (req, res, next) => {
   const p = await byId(Participant, req.params.id);
   const amount = Math.trunc(Number(req.body.amount));
