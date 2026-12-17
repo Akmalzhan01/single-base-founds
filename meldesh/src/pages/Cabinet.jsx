@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { Cake, ChevronDown, Crown, Flag, LogOut, Medal, Phone, Settings, Trophy } from 'lucide-react';
+import { Cake, ChevronDown, Crown, Flag, Gift, LogOut, Medal, Phone, Settings, Trophy } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/auth';
 import { useLoad } from '../lib/useLoad';
-import { fmtPhone } from '../lib/format';
+import { fmtPhone, fmtShort } from '../lib/format';
+import { Coin } from '../components/Coin';
 import { ErrorBox, Field, FormError, Loading, PasswordInput, Spinner } from '../components/ui';
 import StageRoute from '../components/StageRoute';
 import BirthDatePicker from '../components/BirthDatePicker';
@@ -78,6 +79,56 @@ function Profile({ open, onToggle }) {
   );
 }
 
+// Тыйындар: жалпы саны, эрежеси жана тарыхы
+function Coins({ c }) {
+  const { t, lang } = useI18n();
+  const { setMe } = useAuth();
+  const [all, setAll] = useState(false);
+  const n = useCountUp(c.balance, 1000);
+  useEffect(() => { setMe((m) => (m ? { ...m, coins: c.balance } : m)); }, [c.balance, setMe]);
+  const list = all ? c.history : c.history.slice(0, 5);
+  return (
+    <section id="coins" className="rise rise-2 panel mt-5 scroll-mt-24 overflow-hidden border-sun">
+      <div className="flex items-center gap-4 bg-sun-tint px-5 py-4">
+        <Coin className="coin-flip size-14 flex-none" />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[1.25rem] leading-tight">{t('coins.title')}</h2>
+          <p className="font-display text-[2.3rem] font-black leading-none text-pine tnum">{n}</p>
+        </div>
+      </div>
+      <p className="border-y-2 border-line bg-wool px-5 py-3 text-[14.5px] font-bold text-muted">
+        {t('coins.rules', { base: c.rules.base, per: c.rules.perCorrect, perfect: c.rules.perfect })}
+      </p>
+      {c.history.length ? (
+        <>
+          <h3 className="px-5 pt-4 text-[1.05rem]">{t('coins.history')}</h3>
+          <ul className="divide-y-2 divide-line px-5">
+            {list.map((x) => (
+              <li key={x._id} className="flex items-center gap-3 py-3">
+                <span className={`grid size-10 flex-none place-items-center rounded-2xl ${x.kind === 'admin' ? 'bg-berry-tint text-berry' : 'bg-felt-tint text-felt'}`}>
+                  {x.kind === 'admin' ? <Gift className="size-5" aria-hidden /> : <Medal className="size-5" aria-hidden />}
+                </span>
+                <span className="min-w-0 flex-1 leading-snug">
+                  <span className="block truncate font-extrabold">{x.kind === 'admin' ? x.note || t('coins.gift') : x.contest || '—'}</span>
+                  <span className="block text-[13.5px] font-bold text-muted">
+                    {x.kind === 'stage' && x.stage ? `${x.stage}, ` : ''}{fmtShort(x.at, lang)}
+                  </span>
+                </span>
+                <span className={`font-display text-[1.2rem] font-black tnum ${x.amount < 0 ? 'text-berry-dark' : 'text-felt-ink'}`}>
+                  {x.amount > 0 ? '+' : ''}{x.amount}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {!all && c.history.length > 5 && (
+            <div className="px-5 pb-4"><button type="button" className="btn btn-sm btn-ghost w-full" onClick={() => setAll(true)}>{t('coins.more')}</button></div>
+          )}
+        </>
+      ) : <p className="px-5 py-4 font-bold text-muted">{t('coins.empty')}</p>}
+    </section>
+  );
+}
+
 function Stat({ icon: Icon, value, label, tone }) {
   const n = useCountUp(typeof value === 'number' ? value : 0, 900);
   return (
@@ -103,7 +154,7 @@ export default function Cabinet() {
     if (me && !me.birthDate && !profileRef.current) { profileRef.current = true; setProfileOpen(true); }
   }, [me]);
   useEffect(() => {
-    if (hash === '#profile') document.getElementById('profile')?.scrollIntoView({ behavior: 'smooth' });
+    if (hash === '#profile' || hash === '#coins') document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' });
   }, [hash, data]);
 
   if (me === undefined) return <Loading />;
@@ -143,6 +194,8 @@ export default function Cabinet() {
           <Stat icon={Crown} value={best ?? '—'} label={t('cabinet.statBest')} tone="text-saffron-dark" />
         </div>
       </section>
+
+      {data?.coins && <Coins c={data.coins} />}
 
       {!me.birthDate && (
         <button

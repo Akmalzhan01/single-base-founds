@@ -1,6 +1,7 @@
 // Мелдештин негизги логикасы: этаптын абалы, катышууга уруксат, упай эсептөө, рейтинг.
 const mongoose = require('mongoose');
 const { Contest, Stage, Entry, Attempt } = require('./models');
+const coins = require('./coins');
 
 const LANGS = ['ky', 'uz'];
 const GRACE_MS = 10 * 1000; // тармак кечиккенде акыркы жоопту кабыл алуу үчүн
@@ -96,6 +97,7 @@ const finalize = async (attempt, stage, now = new Date()) => {
     durationMs: Math.max(0, end - attempt.startedAt),
   });
   await attempt.save();
+  await coins.awardStage(attempt);
   return attempt;
 };
 
@@ -112,9 +114,10 @@ const finalizeExpired = async (stageIds) => {
 // Админ суроолорду оңдогондо — аяктаган аракеттерди кайра эсептейт
 const rescoreStage = async (stage) => {
   const attempts = await Attempt.find({ stage: stage._id, status: 'finished' });
-  await Promise.all(attempts.map((a) => {
+  await Promise.all(attempts.map(async (a) => {
     Object.assign(a, scoreAttempt(a, stage));
-    return a.save();
+    await a.save();
+    await coins.awardStage(a); // упай өзгөрсө — тыйын да
   }));
   return attempts.length;
 };

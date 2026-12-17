@@ -4,9 +4,10 @@ const express = require('express');
 const mongoose = require('mongoose');
 const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/appError');
-const { Participant, Contest, Stage, Entry, Attempt } = require('./models');
+const { Participant, Contest, Stage, Entry, Attempt, CoinTx } = require('./models');
 const auth = require('./auth');
 const svc = require('./service');
+const coins = require('./coins');
 const { renderCertificate } = require('./certificate');
 
 const router = express.Router();
@@ -22,6 +23,7 @@ const meView = (p) => ({
   phone: p.phone,
   birthDate: p.birthDate ? p.birthDate.toISOString().slice(0, 10) : null,
   age: svc.ageAt(p.birthDate),
+  coins: p.coins || 0,
   createdAt: p.createdAt,
 });
 const ageOf = (v) => {
@@ -261,7 +263,33 @@ router.get('/cabinet', auth.requireParticipant, catchAsync(async (req, res) => {
     const c = byId.get(String(e.contest));
     if (c) data.push(await contestView(c, lang, req.participant));
   }
-  res.json({ success: true, data: { me: meView(req.participant), contests: data } });
+  // Тыйын тарыхы: акыркы 50 жазуу, этаптын/мелдештин аты баланын тилинде
+  const [me, txs] = await Promise.all([
+    Participant.findById(req.participant._id),
+    CoinTx.find({ participant: req.participant._id }).sort({ createdAt: -1 }).limit(50)
+      .populate('contest', 'title').populate('stage', 'title order').lean(),
+  ]);
+  res.json({
+    success: true,
+    data: {
+      me: meView(me || req.participant),
+      contests: data,
+      coins: {
+        balance: me?.coins || 0,
+        rules: coins.RULES,
+        history: txs.map((x) => ({
+          _id: x._id,
+          kind: x.kind,
+          amount: x.amount,
+          at: x.createdAt,
+          note: x.kind === 'admin' ? x.note || '' : '',
+          contest: x.contest ? svc.pick(x.contest.title, lang) : '',
+          stage: x.stage ? svc.pick(x.stage.title, lang) : '',
+          stageOrder: x.stage?.order || null,
+        })),
+      },
+    },
+  });
 }));
 
 // ---------- Тест ----------
@@ -272,6 +300,24 @@ const loadStage = async (id) => {
   const contest = stage && (await svc.loadContest(stage.contest));
   if (!stage || !contest) throw new AppError('not_found', 404);
   return { stage, contest };
+};
+
+// Бул аракет үчүн берилген тыйындар жана баланын азыркы жалпы тыйыны
+const coinsOf = async (attempt) => {
+  const [tx, p] = await Promise.all([
+    CoinTx.findOne({ attempt: attempt._id }).lean(),
+    Participant.findById(attempt.participant).select('coins').lean(),
+  ]);
+  const parts = tx?.parts || coins.stageCoins(attempt);
+  return {
+    earned: tx ? tx.amount : parts?.total || 0,
+    base: parts?.base || 0,
+    correct: parts?.correct || 0,
+    correctCount: parts?.correctCount || 0,
+    perfect: parts?.perfect || 0,
+    perCorrect: coins.RULES.perCorrect,
+    balance: p?.coins || 0,
+  };
 };
 
 const attemptView = async (attempt, stage, contest, lang) => {
@@ -296,6 +342,7 @@ const attemptView = async (attempt, stage, contest, lang) => {
       },
       certificates: contest.certificates !== false,
       reviewOpen: svc.reviewOpen(stage, attempt),
+      coins: await coinsOf(attempt),
     };
   }
   return {

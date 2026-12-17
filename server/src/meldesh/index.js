@@ -5,11 +5,20 @@
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
+const mongoose = require('mongoose');
+const coins = require('./coins');
 
 const DIST = path.join(__dirname, '../../../meldesh/dist');
 const HOSTS = (process.env.MELDESH_HOSTS
   || 'meldesh-test.karavan-ihlas.com,meldesh.karavan-ihlas.com,meldesh-test.localhost,meldesh.localhost')
   .split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+
+// Тыйын системасына чейин бүткөн аракеттерге тыйын берүү (сервер ачылганда бир жолу)
+const backfillCoins = () => coins.backfill()
+  .then((n) => { if (n) console.log(`[meldesh] coins backfill: ${n} attempts`); })
+  .catch((err) => console.error('[meldesh] coins backfill failed:', err.message));
+if (mongoose.connection.readyState === 1) backfillCoins();
+else mongoose.connection.once('open', backfillCoins);
 
 const api = express.Router();
 api.use('/admin', require('./adminRoutes'));

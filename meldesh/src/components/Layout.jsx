@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Crown, House, Trophy, UserRound } from 'lucide-react';
 import { LANGS, LANG_NAMES, useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/auth';
+import { CoinChip } from './Coin';
 import BrandMark from './BrandMark';
 
 export function LangSwitch({ dark = false }) {
@@ -121,6 +122,7 @@ export default function Layout() {
         <div className="wrap-wide flex h-[68px] items-center gap-3">
           <Brand />
           <TopNav />
+          <CoinChip />
           <LangSwitch />
         </div>
       </header>

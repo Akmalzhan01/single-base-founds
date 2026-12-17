@@ -14,6 +14,7 @@ import { Confetti, Stars, starsFor, useCountUp } from '../components/Celebrate';
 import { CountdownPanel } from '../components/Countdown';
 import Mascot from '../components/Mascot';
 import { burst } from '../lib/motion';
+import { Coin } from '../components/Coin';
 
 // Ар бир жооп тамгасынын өз түсү — балдарга тандоо оңой
 const TILE = [
@@ -127,6 +128,53 @@ function Intro({ data, onStarted, onRefresh }) {
 // ---------- Натыйжа ----------
 const MOOD = ['result.low', 'result.ok', 'result.good', 'result.great'];
 
+// Бул этап үчүн тапкан тыйындар: эмне үчүн канча — баланын өзү көрүп турат
+const GOLD = ['#FFC83D', '#F6B92B', '#FFE08A', '#FFFFFF'];
+function CoinCard({ c, fresh }) {
+  const { t } = useI18n();
+  const { setMe } = useAuth();
+  const n = useCountUp(c.earned, 1200);
+  const ref = useRef(null);
+  // Баштагы тыйын саны да жаңылансын
+  useEffect(() => { setMe((m) => (m ? { ...m, coins: c.balance } : m)); }, [c.balance, setMe]);
+  useEffect(() => {
+    if (!fresh || !c.earned) return undefined;
+    const id = setTimeout(() => burst(ref.current?.querySelector('svg'), { colors: GOLD, count: 18, spread: 90, size: 11 }), 650);
+    return () => clearTimeout(id);
+  }, [fresh, c.earned]);
+  const rows = [
+    c.base > 0 && [t('coins.base'), c.base],
+    c.correct > 0 && [t('coins.correct', { n: c.correctCount, k: c.perCorrect }), c.correct],
+    c.perfect > 0 && [t('coins.perfect'), c.perfect],
+  ].filter(Boolean);
+  return (
+    <section ref={ref} className="rise rise-4 mt-6 overflow-hidden rounded-[24px] border-2 border-sun bg-sun-tint text-left shadow-[0_5px_0_var(--color-sun)]">
+      <div className="flex items-center gap-4 px-5 pt-5">
+        <Coin className={`size-16 flex-none ${fresh ? 'coin-flip' : ''}`} />
+        <p className="font-extrabold text-saffron-dark">
+          <span className="block font-display text-[2.6rem] font-black leading-none text-pine tnum">+{n}</span>
+          {t('coins.earned')}
+        </p>
+      </div>
+      {rows.length > 0 ? (
+        <ul className="mt-3 grid gap-1.5 px-5 text-[15px] font-bold text-pine">
+          {rows.map(([label, v]) => (
+            <li key={label} className="flex items-baseline gap-2">
+              <span className="flex-1">{label}</span>
+              <span className="font-black text-felt-ink tnum">+{v}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="mt-3 px-5 text-[15px] font-bold text-pine">{t('coins.zero')}</p>}
+      <div className="mt-4 flex items-center gap-2 border-t-2 border-sun/60 bg-white/70 px-5 py-3 font-extrabold text-pine">
+        <span className="flex-1">{t('coins.balance')}</span>
+        <Coin className="size-6" />
+        <span className="text-[1.2rem] font-black tnum">{c.balance}</span>
+      </div>
+    </section>
+  );
+}
+
 function Result({ data }) {
   const { t, to, lang, errText } = useI18n();
   const r = data.result;
@@ -168,6 +216,8 @@ function Result({ data }) {
             <dd className="mt-1 flex items-center justify-center gap-1.5 text-2xl font-black tnum"><Clock className="size-6 text-sky" aria-hidden />{fmtClock(r.durationMs)}</dd>
           </div>
         </dl>
+
+        {data.coins && <CoinCard c={data.coins} fresh={fresh} />}
 
         <div className="mt-7 grid gap-3">
           {ended && data.certificates && r.rank && (

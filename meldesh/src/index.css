@@ -264,3 +264,12 @@
 .burst-layer i { position: absolute; margin: -5px 0 0 -5px; will-change: transform, opacity; }
 .burst-dot { border-radius: 999px; }
 .burst-star { clip-path: polygon(50% 0, 61% 36%, 98% 36%, 68% 58%, 79% 92%, 50% 71%, 21% 92%, 32% 58%, 2% 36%, 39% 36%); }
+
+/* ===== Тыйындар ===== */
+.coin-flip { animation: coinflip .9s cubic-bezier(.3, 1.4, .5, 1) both; }
+@keyframes coinflip { from { opacity: 0; transform: translateY(-30px) rotateY(-540deg) scale(.4); } }
+.coin-bump { display: inline-block; animation: coinbump .45s cubic-bezier(.3, 1.8, .5, 1); }
+@keyframes coinbump { 40% { transform: scale(1.35); color: var(--color-felt-ink); } }
+.coin-chip:hover svg { animation: coinspin .7s ease-in-out; }
+@keyframes coinspin { to { transform: rotateY(360deg); } }
+@media (prefers-reduced-motion: reduce) { .coin-flip, .coin-bump, .coin-chip:hover svg { animation: none !important; } }

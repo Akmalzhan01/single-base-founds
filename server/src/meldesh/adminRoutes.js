@@ -3,9 +3,10 @@ const express = require('express');
 const mongoose = require('mongoose');
 const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/appError');
-const { Participant, Admin, Contest, Stage, Entry, Attempt } = require('./models');
+const { Participant, Admin, Contest, Stage, Entry, Attempt, CoinTx } = require('./models');
 const auth = require('./auth');
 const svc = require('./service');
+const coins = require('./coins');
 const upload = require('./upload');
 
 const router = express.Router();
@@ -163,8 +164,8 @@ router.put('/contests/:id', catchAsync(async (req, res, next) => {
 
 router.delete('/contests/:id', catchAsync(async (req, res) => {
   const contest = await byId(Contest, req.params.id);
+  await coins.dropAttempts({ contest: contest._id }); // тыйындары да кетет
   await Promise.all([
-    Attempt.deleteMany({ contest: contest._id }),
     Entry.deleteMany({ contest: contest._id }),
     Stage.deleteMany({ contest: contest._id }),
   ]);
@@ -186,7 +187,7 @@ router.delete('/contests/:id/participants/:pid', catchAsync(async (req, res) => 
   const contest = await byId(Contest, req.params.id);
   if (!mongoose.isValidObjectId(req.params.pid)) throw new AppError('Табылган жок', 404);
   await Entry.deleteOne({ contest: contest._id, participant: req.params.pid });
-  await Attempt.deleteMany({ contest: contest._id, participant: req.params.pid });
+  await coins.dropAttempts({ contest: contest._id, participant: req.params.pid });
   res.json({ success: true });
 }));
 
@@ -261,7 +262,7 @@ router.put('/stages/:id', catchAsync(async (req, res) => {
 
 router.delete('/stages/:id', catchAsync(async (req, res) => {
   const stage = await byId(Stage, req.params.id);
-  await Attempt.deleteMany({ stage: stage._id });
+  await coins.dropAttempts({ stage: stage._id });
   await stage.deleteOne();
   res.json({ success: true });
 }));
@@ -339,7 +340,7 @@ router.get('/contests/:id/results', catchAsync(async (req, res) => {
 // Катышуучунун аракетин өчүрүү — техникалык көйгөйдөн кийин кайра тапшыруу үчүн
 router.delete('/attempts/:id', catchAsync(async (req, res) => {
   const attempt = await byId(Attempt, req.params.id);
-  await attempt.deleteOne();
+  await coins.dropAttempts({ _id: attempt._id }); // кайра тапшырса — тыйын кайра эсептелет
   res.json({ success: true });
 }));
 
@@ -405,6 +406,38 @@ router.post('/participants/:id/password', catchAsync(async (req, res, next) => {
   p.tokenVersion += 1;
   await p.save();
   res.json({ success: true });
+}));
+
+// Тыйындар: тарых жана кол менен берүү/алуу (мисалы, жеңүүчүлөргө белек)
+router.get('/participants/:id/coins', catchAsync(async (req, res) => {
+  const p = await byId(Participant, req.params.id);
+  const rows = await CoinTx.find({ participant: p._id }).sort({ createdAt: -1 }).limit(100)
+    .populate('contest', 'title').populate('stage', 'title order').populate('admin', 'name').lean();
+  res.json({
+    success: true,
+    data: {
+      coins: p.coins || 0,
+      history: rows.map((r) => ({
+        _id: r._id,
+        kind: r.kind,
+        amount: r.amount,
+        at: r.createdAt,
+        note: r.note || '',
+        contest: r.contest ? svc.pick(r.contest.title, 'ky') : '',
+        stage: r.stage ? svc.pick(r.stage.title, 'ky') : '',
+        admin: r.admin?.name || '',
+      })),
+    },
+  });
+}));
+
+router.post('/participants/:id/coins', catchAsync(async (req, res, next) => {
+  const p = await byId(Participant, req.params.id);
+  const amount = Math.trunc(Number(req.body.amount));
+  if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 100000) return next(new AppError('Тыйын саны туура эмес', 400));
+  if (amount < 0 && (p.coins || 0) + amount < 0) return next(new AppError(`Баланста ${p.coins || 0} тыйын гана бар`, 400));
+  await CoinTx.create({ participant: p._id, kind: 'admin', amount, note: str(req.body.note, 200), admin: req.admin._id });
+  res.json({ success: true, data: { coins: await coins.recount(p._id) } });
 }));
 
 // ---------- Админдер (башкы админ гана) ----------

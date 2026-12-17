@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { adminApi } from '../../lib/api';
 import { useLoad } from '../../lib/useLoad';
-import { fmtDate, fmtPhone } from '../../lib/format';
+import { fmtDate, fmtDateTime, fmtPhone } from '../../lib/format';
+import { Coin } from '../../components/Coin';
 import { ErrorBox, Field, FormError, Loading, Modal, Spinner } from '../../components/ui';
 import { PageHead, errMsg } from './adminUi';
 
@@ -48,11 +49,72 @@ function EditModal({ p, onClose, onSaved }) {
   );
 }
 
+// Тыйындар: тарыхы жана кол менен берүү (мисалы, жеңүүчүгө белек) же кайтарып алуу
+function CoinsModal({ p, onClose, onSaved }) {
+  const { data, error, reload } = useLoad(() => adminApi(`/participants/${p._id}/coins`).then((r) => r.data), [p._id]);
+  const [form, setForm] = useState({ amount: '', note: '' });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setErr('');
+    try {
+      await adminApi(`/participants/${p._id}/coins`, { method: 'POST', body: { amount: Number(form.amount), note: form.note } });
+      setForm({ amount: '', note: '' });
+      reload({ silent: true });
+      onSaved();
+    } catch (x) {
+      setErr(errMsg(x));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal open onClose={onClose} title={`${p.firstName} ${p.lastName}: тыйындар`} labelledBy="c-title">
+      {error && <ErrorBox text={errMsg(error)} onRetry={reload} retryLabel="Кайра жүктөө" />}
+      {!data && !error && <Loading />}
+      {data && (
+        <div className="grid gap-4">
+          <p className="flex items-center gap-2 text-2xl font-black tnum"><Coin className="size-8" />{data.coins}</p>
+          <form onSubmit={save} className="grid gap-3 rounded-xl bg-wool p-3">
+            <div className="grid grid-cols-[8rem_1fr] gap-3">
+              <Field label="Канча" hint="Алуу үчүн минус: -20">
+                <input className="input tnum" type="number" required step="1" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+              </Field>
+              <Field label="Эмне үчүн" hint="Бала кабинетинде ушул жазууну көрөт">
+                <input className="input" maxLength={200} placeholder="Мисалы: 1-орун үчүн белек" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+              </Field>
+            </div>
+            <FormError text={err} />
+            <button type="submit" className="btn btn-primary" disabled={busy || !form.amount}>{busy && <Spinner />}Сактоо</button>
+          </form>
+          <div className="max-h-72 overflow-y-auto">
+            {!data.history.length && <p className="text-sm text-muted">Азырынча жазуу жок.</p>}
+            <ul className="divide-y divide-line text-sm">
+              {data.history.map((x) => (
+                <li key={x._id} className="flex items-start gap-3 py-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{x.kind === 'admin' ? (x.note || 'Админ берди') : `${x.contest}: ${x.stage}`}</span>
+                    <span className="text-muted">{fmtDateTime(x.at)}{x.admin ? `, ${x.admin}` : ''}</span>
+                  </span>
+                  <span className={`font-bold tnum ${x.amount < 0 ? 'text-danger' : 'text-felt-ink'}`}>{x.amount > 0 ? '+' : ''}{x.amount}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 export default function Participants() {
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState(null);
+  const [coinsOf, setCoinsOf] = useState(null);
   useEffect(() => {
     const id = setTimeout(() => { setQuery(q); setPage(1); }, 300);
     return () => clearTimeout(id);
@@ -86,7 +148,7 @@ export default function Participants() {
               <thead className="border-b border-line text-muted">
                 <tr>
                   <th className="px-4 py-2 font-medium">Аты-жөнү</th><th className="px-4 py-2 font-medium">Жашы</th><th className="px-4 py-2 font-medium">Телефон</th>
-                  <th className="px-4 py-2 font-medium">Мелдеш</th><th className="px-4 py-2 font-medium">Катталды</th><th />
+                  <th className="px-4 py-2 font-medium">Мелдеш</th><th className="px-4 py-2 font-medium">Тыйын</th><th className="px-4 py-2 font-medium">Катталды</th><th />
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -96,6 +158,11 @@ export default function Participants() {
                     <td className="px-4 py-2 tnum">{p.age ?? '—'}</td>
                     <td className="px-4 py-2 whitespace-nowrap tnum"><a href={`tel:+${p.phone}`}>{fmtPhone(p.phone)}</a></td>
                     <td className="px-4 py-2 tnum">{p.contests}</td>
+                    <td className="px-4 py-2">
+                      <button type="button" className="inline-flex items-center gap-1 font-bold tnum hover:underline" onClick={() => setCoinsOf(p)}>
+                        <Coin className="size-5" />{p.coins || 0}
+                      </button>
+                    </td>
                     <td className="px-4 py-2 whitespace-nowrap text-muted">{fmtDate(p.createdAt)}</td>
                     <td className="px-4 py-2 text-right whitespace-nowrap">
                       <button type="button" className="mr-3 font-medium text-felt-ink hover:underline" onClick={() => setEditing(p)}>Өзгөртүү</button>
@@ -117,6 +184,7 @@ export default function Participants() {
           )}
         </>
       )}
+      {coinsOf && <CoinsModal p={coinsOf} onClose={() => setCoinsOf(null)} onSaved={() => reload({ silent: true })} />}
       {editing && <EditModal p={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload({ silent: true }); }} />}
     </>
   );

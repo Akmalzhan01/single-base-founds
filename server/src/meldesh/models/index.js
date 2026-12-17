@@ -32,6 +32,8 @@ const participantSchema = new Schema({
   isActive: { type: Boolean, default: true },
   // Сырсөз өзгөргөндө эски токендер жараксыз болот
   tokenVersion: { type: Number, default: 0 },
+  // Тыйындардын жалпы саны — CoinTx журналынын суммасы (coins.recount ар дайым ошондон эсептейт)
+  coins: { type: Number, default: 0 },
 }, { timestamps: true });
 withPassword(participantSchema);
 
@@ -124,6 +126,22 @@ const attemptSchema = new Schema({
 attemptSchema.index({ stage: 1, participant: 1 }, { unique: true });
 attemptSchema.index({ stage: 1, status: 1, age: 1, score: -1, durationMs: 1 });
 
+// Тыйын журналы: ар бир кирүү/чыгуу өзүнчө жазылат.
+// stage — этапты бүтүргөндө автоматтык (бир аракетке бир гана жазуу), admin — админ кол менен берген/алган
+const coinTxSchema = new Schema({
+  participant: { type: ObjectId, ref: 'MeldeshParticipant', required: true },
+  kind: { type: String, enum: ['stage', 'admin'], required: true },
+  amount: { type: Number, required: true },
+  attempt: { type: ObjectId, ref: 'MeldeshAttempt' },
+  contest: { type: ObjectId, ref: 'MeldeshContest' },
+  stage: { type: ObjectId, ref: 'MeldeshStage' },
+  parts: { base: Number, correct: Number, correctCount: Number, perfect: Number },
+  note: { type: String, trim: true, default: '', maxlength: 200 },
+  admin: { type: ObjectId, ref: 'MeldeshAdmin' },
+}, { timestamps: true });
+coinTxSchema.index({ participant: 1, createdAt: -1 });
+coinTxSchema.index({ attempt: 1 }, { unique: true, partialFilterExpression: { attempt: { $exists: true } } });
+
 module.exports = {
   Participant: mongoose.model('MeldeshParticipant', participantSchema, 'meldesh_participants'),
   Admin: mongoose.model('MeldeshAdmin', adminSchema, 'meldesh_admins'),
@@ -131,4 +149,5 @@ module.exports = {
   Stage: mongoose.model('MeldeshStage', stageSchema, 'meldesh_stages'),
   Entry: mongoose.model('MeldeshEntry', entrySchema, 'meldesh_entries'),
   Attempt: mongoose.model('MeldeshAttempt', attemptSchema, 'meldesh_attempts'),
+  CoinTx: mongoose.model('MeldeshCoinTx', coinTxSchema, 'meldesh_coin_txs'),
 };
