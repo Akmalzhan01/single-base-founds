@@ -14,9 +14,9 @@ function Row({ r, showAge, t, i }) {
   return (
     <li
       style={{ animationDelay: `${Math.min(i, 12) * 0.035}s` }}
-      className={`rise grid grid-cols-[2.75rem_1fr_auto] items-center gap-3 px-4 py-3 ${r.me ? 'bg-felt-tint' : ''}`}
+      className={`rise grid grid-cols-[2.75rem_1fr_auto] items-center gap-3 px-4 py-3 ${r.me ? 'me-glow bg-felt-tint' : ''}`}
     >
-      <span className={`relative grid size-10 place-items-center rounded-full text-[16px] font-black tnum ${PODIUM[r.rank] || 'text-muted'}`}>
+      <span className={`relative grid size-10 place-items-center rounded-full text-[16px] font-black tnum ${PODIUM[r.rank] ? `podium ${PODIUM[r.rank]}` : 'text-muted'}`} style={PODIUM[r.rank] ? { animationDelay: `${0.25 + r.rank * 0.12}s` } : undefined}>
         {r.rank === 1 && <Crown className="absolute -top-3.5 size-4 text-saffron-dark" aria-hidden />}
         {r.rank}
       </span>
@@ -99,7 +99,7 @@ export default function Rating() {
         <ArrowLeft className="size-5" aria-hidden />{c.title}
       </Link>
       <h1 className="rise mt-2 flex items-center gap-2 text-[2.3rem]">
-        <Crown className="size-9 text-sun" aria-hidden />{t('contest.rating')}
+        <Crown className="crown-wobble size-9 text-sun" aria-hidden />{t('contest.rating')}
       </h1>
 
       <div className="mt-4 grid gap-2">

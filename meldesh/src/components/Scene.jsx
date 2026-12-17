@@ -1,3 +1,19 @@
+import { lazy, Suspense, useCallback, useState } from 'react';
+import { reduced } from '../lib/motion';
+
+// Three.js өзүнчө жүктөлөт — башка беттерди оорлотпойт
+const Hero3D = lazy(() => import('./Hero3D'));
+
+// WebGL барбы (эски телефондордо жок болушу мүмкүн)
+function canGL() {
+  try {
+    const c = document.createElement('canvas');
+    return Boolean(c.getContext('webgl2') || c.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+
 // Башкы беттин пейзажы: Ала-Тоо, күн, булуттар, боз үй жана адырдан өтүп бараткан кербен
 function CamelG({ x, blanket }) {
   return (
@@ -35,6 +51,8 @@ function Cloud({ className, y, s = 1 }) {
 }
 
 export default function Scene() {
+  const [gl, setGl] = useState(() => typeof window !== 'undefined' && !reduced() && canGL());
+  const fail = useCallback(() => setGl(false), []);
   return (
     <div className="scene" aria-hidden="true">
       <svg viewBox="0 0 400 200" preserveAspectRatio="xMidYMax slice">
@@ -77,6 +95,7 @@ export default function Scene() {
           </g>
         </g>
       </svg>
+      {gl && <Suspense fallback={null}><Hero3D onFail={fail} /></Suspense>}
       <div className="oimo" />
     </div>
   );

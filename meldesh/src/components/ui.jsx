@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
+import Camel from './Camel';
 
+// Жүктөлүүдө: кумдун үстүндө басып бараткан төө жана секирген чекиттер
 export function Loading({ label }) {
   return (
-    <div className="flex items-center justify-center gap-2 py-20 text-muted" role="status">
-      <LoaderCircle className="size-5 animate-spin" aria-hidden />
-      {label && <span>{label}</span>}
+    <div className="flex flex-col items-center justify-center gap-1 py-16 text-muted" role="status" aria-label={label || '…'}>
+      <div className="loader-walk"><Camel className="w-20" /></div>
+      <span className="loader-dots" aria-hidden><i /><i /><i /></span>
+      {label && <span className="font-bold">{label}</span>}
     </div>
   );
 }
@@ -36,14 +39,14 @@ export function Field({ label, hint, children }) {
   );
 }
 
-export function PasswordInput({ showLabel = 'Show', hideLabel = 'Hide', className = 'input', ...props }) {
+export function PasswordInput({ showLabel = 'Show', hideLabel = 'Hide', className = 'input', onShowChange, ...props }) {
   const [show, setShow] = useState(false);
   return (
     <div className="relative">
       <input {...props} type={show ? 'text' : 'password'} className={`${className} pr-12`} />
       <button
         type="button"
-        onClick={() => setShow((s) => !s)}
+        onClick={() => { setShow(!show); onShowChange?.(!show); }}
         className="absolute inset-y-0 right-0 grid w-12 place-items-center text-muted hover:text-ink"
         aria-label={show ? hideLabel : showLabel}
       >

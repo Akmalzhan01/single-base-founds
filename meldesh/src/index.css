@@ -94,6 +94,7 @@
 /* ===== Кербен пейзажы (башкы бет) ===== */
 .scene { position: relative; overflow: hidden; background: linear-gradient(#BFE6FF, #E8F6FF 70%); }
 .scene svg { display: block; width: 100%; height: auto; }
+@media (max-width: 640px) { .scene svg { height: 250px; } }
 .cloud { animation: drift linear infinite; }
 .cloud-1 { animation-duration: 48s; }
 .cloud-2 { animation-duration: 70s; animation-delay: -30s; }
@@ -190,6 +191,52 @@
   .btn { transition: none; }
 }
 
+/* ===== Жүктөлүү: кумда басып бараткан төө ===== */
+.loader-walk { position: relative; padding-bottom: 8px; }
+.loader-walk::after {
+  content: ""; position: absolute; left: -30px; right: -30px; bottom: 2px; height: 5px; border-radius: 5px;
+  background: repeating-linear-gradient(90deg, #E7D3A8 0 14px, transparent 14px 24px);
+  animation: sand .9s linear infinite;
+}
+@keyframes sand { to { background-position: -24px 0; } }
+.loader-dots { display: flex; gap: 6px; }
+.loader-dots i { width: 9px; height: 9px; border-radius: 999px; background: var(--color-felt); animation: dot 1s ease-in-out infinite; }
+.loader-dots i:nth-child(2) { background: var(--color-sun); animation-delay: .15s; }
+.loader-dots i:nth-child(3) { background: var(--color-sky); animation-delay: .3s; }
+@keyframes dot { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-9px); } }
+
+/* Тескери эсептин саны алмашканда жогорудан түшөт; акыркы 10 секунд — жүрөк сыяктуу согот */
+.tick { animation: tick .35s cubic-bezier(.3, 1.5, .5, 1) both; }
+@keyframes tick { from { opacity: 0; transform: translateY(-45%) scale(.9); } }
+.final-ten > div { animation: beat 1s ease-in-out infinite; border-color: var(--color-berry); }
+@keyframes beat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.07); } 30% { transform: scale(.98); } }
+
+/* Пастки меню: тандалган иконка секирет */
+.nav-pop { animation: navpop .45s cubic-bezier(.3, 1.8, .5, 1); }
+@keyframes navpop { 0% { transform: scale(.6) translateY(4px); } 100% { transform: none; } }
+
+/* Рейтинг: таажы чайкалат, 1–3 орун айланып чыгат, менин катарым жаркырайт */
+.crown-wobble { transform-origin: 50% 90%; animation: wobble 2.6s ease-in-out .4s infinite; }
+@keyframes wobble { 0%, 70%, 100% { transform: rotate(0); } 78% { transform: rotate(-14deg); } 86% { transform: rotate(10deg); } 93% { transform: rotate(-5deg); } }
+.podium { animation: podium .7s cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes podium { from { transform: scale(0) rotate(-200deg); } }
+.me-glow { animation: rise .6s cubic-bezier(.2, .8, .2, 1.1) both, glow 1.6s ease-in-out .5s 2; }
+@keyframes glow { 50% { box-shadow: inset 0 0 0 3px var(--color-felt); } }
+
+/* Кабинет: аватар салам айтат */
+.avatar-hi { animation: hi 1.2s cubic-bezier(.3, 1.6, .5, 1) .3s both; transform-origin: 50% 100%; }
+@keyframes hi { 0% { transform: scale(.4) rotate(-20deg); } 45% { transform: scale(1.08) rotate(8deg); } 70% { transform: rotate(-5deg); } 100% { transform: none; } }
+
+/* 404: сандар секирип турат */
+.lost-404 span { display: inline-block; animation: hop 1.8s ease-in-out infinite; }
+.lost-404 span:nth-child(2) { animation-delay: .15s; color: var(--color-sun); }
+.lost-404 span:nth-child(3) { animation-delay: .3s; color: var(--color-berry); }
+@keyframes hop { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-14px) rotate(-6deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .loader-walk::after, .loader-dots i, .tick, .final-ten > div, .nav-pop, .crown-wobble, .podium, .me-glow, .avatar-hi, .lost-404 span { animation: none !important; }
+}
+
 /* Админ панел — чоңдор үчүн: кадимки өлчөм жана жука баскычтар */
 .admin { font-size: 16px; font-weight: 500; }
 .admin .btn { min-height: 46px; border-radius: 12px; box-shadow: 0 3px 0 var(--edge); font-weight: 700; }
@@ -198,3 +245,9 @@
 .admin .input-sm { min-height: 38px; border-radius: 10px; }
 .admin .panel { border-radius: 16px; border-width: 1px; }
 .admin h1, .admin h2, .admin h3 { font-weight: 800; }
+
+/* ===== GSAP учкундары (lib/motion.js → burst) ===== */
+.burst-layer { position: fixed; inset: 0; pointer-events: none; z-index: 70; overflow: hidden; }
+.burst-layer i { position: absolute; margin: -5px 0 0 -5px; will-change: transform, opacity; }
+.burst-dot { border-radius: 999px; }
+.burst-star { clip-path: polygon(50% 0, 61% 36%, 98% 36%, 68% 58%, 79% 92%, 50% 71%, 21% 92%, 32% 58%, 2% 36%, 39% 36%); }

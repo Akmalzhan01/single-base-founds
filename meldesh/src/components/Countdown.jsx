@@ -3,6 +3,7 @@ import { CalendarClock, Flag, Hourglass, Timer } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { fmtShort } from '../lib/format';
 import { contestClock, splitMs, useNow } from '../lib/clock';
+import { boing, burst } from '../lib/motion';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -41,9 +42,22 @@ export function CountdownPanel({ times, scope = 'contest', onChange, className =
   const now = useNow();
   const clk = contestClock(times, now);
   useOnChange(clk ? `${clk.mode}:${clk.target}` : '', onChange);
+  const box = useRef(null);
+  const prevMode = useRef(clk?.mode);
+  useEffect(() => {
+    if (!clk || prevMode.current === clk.mode) return;
+    const was = prevMode.current;
+    prevMode.current = clk.mode;
+    if (was && clk.mode !== 'starts') {
+      boing(box.current, 1.05);
+      burst(box.current, { count: 22, spread: 150 });
+    }
+  }, [clk?.mode]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!clk) return null;
   const ended = clk.mode === 'ended';
-  const left = splitMs((clk.target || 0) - now);
+  const msLeft = (clk.target || 0) - now;
+  const left = splitMs(msLeft);
+  const final = !ended && msLeft <= 10000;
   const tiles = [
     ...(left.d ? [{ v: left.d, u: t('clock.days') }] : []),
     { v: pad(left.h), u: t('clock.hours') },
@@ -52,7 +66,7 @@ export function CountdownPanel({ times, scope = 'contest', onChange, className =
   ];
   const Icon = ended ? Flag : clk.mode === 'live' ? Hourglass : Timer;
   return (
-    <section className={`panel p-4 sm:p-5 ${TONE[clk.mode]} ${className}`}>
+    <section ref={box} className={`panel p-4 sm:p-5 ${TONE[clk.mode]} ${className}`}>
       <p className={`flex items-center gap-2 font-display font-black leading-tight ${ended ? 'text-[1.6rem] text-felt-ink' : 'text-[1.2rem]'}`}>
         <Icon className={`flex-none ${ended ? 'size-7' : 'size-6'} ${clk.mode === 'live' ? 'text-saffron-dark' : ended ? '' : 'text-sky-dark'}`} aria-hidden />
         {titleOf(clk, t, scope)}
@@ -60,10 +74,10 @@ export function CountdownPanel({ times, scope = 'contest', onChange, className =
       {!ended && (
         <>
           {clk.mode === 'live' && <p className="mt-1 font-extrabold text-muted">{t('clock.endsIn')}</p>}
-          <div role="timer" className="mt-3 grid auto-cols-fr grid-flow-col gap-2" aria-label={tiles.map((x) => `${x.v} ${x.u}`).join(', ')}>
+          <div role="timer" className={`mt-3 grid auto-cols-fr grid-flow-col gap-2 ${final ? 'final-ten' : ''}`} aria-label={tiles.map((x) => `${x.v} ${x.u}`).join(', ')}>
             {tiles.map((x) => (
               <div key={x.u} className="rounded-2xl border-2 border-line bg-white px-1 pt-2.5 pb-2 text-center" aria-hidden>
-                <p className="font-display text-[2.2rem] leading-none font-black text-ink tnum sm:text-[2.7rem]">{x.v}</p>
+                <p key={x.v} className="tick font-display text-[2.2rem] leading-none font-black text-ink tnum sm:text-[2.7rem]">{x.v}</p>
                 <p className="mt-1 text-[13px] font-extrabold text-muted">{x.u}</p>
               </div>
             ))}

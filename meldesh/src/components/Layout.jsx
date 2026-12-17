@@ -74,8 +74,8 @@ function BottomNav() {
             >
               {({ isActive }) => (
                 <>
-                  <span className={`grid h-8 w-14 place-items-center rounded-full transition-colors duration-200 ${
-                    isActive || it.extra ? 'bg-sky-tint' : 'group-active:bg-wool'
+                  <span key={String(isActive || it.extra)} className={`grid h-8 w-14 place-items-center rounded-full transition-colors duration-200 ${
+                    isActive || it.extra ? 'nav-pop bg-sky-tint' : 'group-active:bg-wool'
                   }`}>
                     <it.icon className={`size-[22px] transition-transform duration-200 ${isActive || it.extra ? 'scale-110' : ''}`} strokeWidth={isActive || it.extra ? 2.5 : 2} aria-hidden />
                   </span>

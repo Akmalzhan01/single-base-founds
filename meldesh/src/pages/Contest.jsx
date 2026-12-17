@@ -10,6 +10,7 @@ import { ErrorBox, FormError, Loading, Pill, Spinner } from '../components/ui';
 import StageRoute, { CertificateLink } from '../components/StageRoute';
 import NotFound from './NotFound';
 import { CountdownPanel } from '../components/Countdown';
+import { burst } from '../lib/motion';
 
 export function OverallCard({ c }) {
   const { t, lang } = useI18n();
@@ -59,6 +60,7 @@ export default function Contest() {
     try {
       const r = await api(`/contests/${id}/join`, { method: 'POST', lang });
       setData(r.data);
+      setTimeout(() => burst('#joined', { count: 18, spread: 120 }), 60);
     } catch (err) {
       setJoinError(errText(err));
       setJoinCode(err.code || err.message || '');
@@ -105,7 +107,7 @@ export default function Contest() {
         <CountdownPanel times={c.stages} onChange={() => reload({ silent: true })} />
         <OverallCard c={c} />
         {c.registered ? (
-          <p className="flex items-center gap-2 rounded-[20px] bg-felt-tint px-4 py-3 font-extrabold text-felt-ink">
+          <p id="joined" className="flex items-center gap-2 rounded-[20px] bg-felt-tint px-4 py-3 font-extrabold text-felt-ink">
             <CircleCheck className="size-6 flex-none" aria-hidden />{t('contest.joined')}
           </p>
         ) : c.registrationOpen ? (

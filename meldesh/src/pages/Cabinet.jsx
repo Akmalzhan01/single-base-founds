@@ -11,6 +11,7 @@ import StageRoute from '../components/StageRoute';
 import BirthDatePicker from '../components/BirthDatePicker';
 import { OverallCard } from './Contest';
 import { CountdownChip } from '../components/Countdown';
+import { useCountUp } from '../components/Celebrate';
 
 const AVATAR = ['bg-sky', 'bg-felt', 'bg-berry', 'bg-sun'];
 
@@ -78,10 +79,11 @@ function Profile({ open, onToggle }) {
 }
 
 function Stat({ icon: Icon, value, label, tone }) {
+  const n = useCountUp(typeof value === 'number' ? value : 0, 900);
   return (
     <div className="flex flex-col items-center gap-1 rounded-[20px] bg-white/90 px-2 py-3 text-center">
       <Icon className={`size-6 ${tone}`} aria-hidden />
-      <span className="font-display text-[1.6rem] font-black leading-none tnum">{value}</span>
+      <span className="font-display text-[1.6rem] font-black leading-none tnum">{typeof value === 'number' ? n : value}</span>
       <span className="text-[12.5px] font-extrabold leading-tight text-muted">{label}</span>
     </div>
   );
@@ -121,7 +123,7 @@ export default function Cabinet() {
         <div className="pointer-events-none absolute -top-10 -right-8 size-40 rounded-full bg-white/15" aria-hidden />
         <div className="pointer-events-none absolute -bottom-14 left-24 size-32 rounded-full bg-white/10" aria-hidden />
         <div className="relative flex items-center gap-4">
-          <span className={`grid size-[4.5rem] flex-none place-items-center rounded-full border-4 border-white text-[1.7rem] font-black ${avatar}`} aria-hidden>
+          <span className={`avatar-hi grid size-[4.5rem] flex-none place-items-center rounded-full border-4 border-white text-[1.7rem] font-black ${avatar}`} aria-hidden>
             {initials}
           </span>
           <div className="min-w-0 flex-1">

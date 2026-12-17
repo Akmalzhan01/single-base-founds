@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { burst } from '../lib/motion';
 import { Star } from 'lucide-react';
 
 const COLORS = ['#009746', '#F6B92B', '#2F8FD8', '#E2465A', '#8BD3F7', '#FFD86B'];
@@ -41,12 +42,20 @@ export const starsFor = (score, max) => {
   return p >= 0.9 ? 3 : p >= 0.6 ? 2 : p >= 0.3 ? 1 : 0;
 };
 
-export function Stars({ n, label }) {
+export function Stars({ n, label, celebrate = false }) {
+  const refs = useRef([]);
+  // Ар бир жылдыз "конгондо" учкун чачат
+  useEffect(() => {
+    if (!celebrate) return undefined;
+    const ids = Array.from({ length: n }, (_, i) => setTimeout(() => burst(refs.current[i], { count: 12, spread: 70 }), (0.55 + i * 0.25) * 1000));
+    return () => ids.forEach(clearTimeout);
+  }, [celebrate, n]);
   return (
     <div className="flex items-end justify-center gap-2" role="img" aria-label={label}>
       {[0, 1, 2].map((i) => (
         <Star
           key={i}
+          ref={(el) => { refs.current[i] = el; }}
           className={`star ${i === 1 ? 'size-20 -translate-y-3' : 'size-14'} ${i < n ? 'fill-sun text-sun-dark' : 'fill-[#E3ECF1] text-[#C9D7DF]'}`}
           style={{ animationDelay: `${0.3 + i * 0.25}s` }}
           strokeWidth={1.5}

@@ -8,11 +8,12 @@ import { useLoad } from '../lib/useLoad';
 import { fmtClock, fmtShort } from '../lib/format';
 import { ErrorBox, FormError, Loading, Modal, Spinner } from '../components/ui';
 import { LangSwitch } from '../components/Layout';
-import Camel from '../components/Camel';
 import { CertificateLink } from '../components/StageRoute';
 import { AnswerList } from './Review';
 import { Confetti, Stars, starsFor, useCountUp } from '../components/Celebrate';
 import { CountdownPanel } from '../components/Countdown';
+import Mascot from '../components/Mascot';
+import { burst } from '../lib/motion';
 
 // Ар бир жооп тамгасынын өз түсү — балдарга тандоо оңой
 const TILE = [
@@ -82,7 +83,7 @@ function Intro({ data, onStarted, onRefresh }) {
     <Shell>
       <TopBar contest={data.contest} />
       <div className="wrap max-w-xl pt-6 pb-12">
-        <Camel className="rise w-24" />
+        <Mascot className="rise w-24" bubble={t('mascot.ready')} lift="mb-12" />
         <p className="mt-2 font-extrabold text-muted">{t('stage.n', { n: s.order })}</p>
         <h1 className="rise mt-1 text-[2.3rem]">{s.title}</h1>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -147,7 +148,10 @@ function Result({ data }) {
       <div className="wrap max-w-xl pt-8 pb-12 text-center">
         <p className="font-extrabold text-muted">{s.title}</p>
         <h1 className="rise mt-1 text-[2.3rem]">{t('result.title')}</h1>
-        <div className="mt-6"><Stars n={stars} label={`${stars}/3`} /></div>
+        <div className="mt-4 flex justify-center">
+          <Mascot className="w-28" mood={stars >= 2 ? 'happy' : 'nod'} beat={fresh ? 1 : 0} />
+        </div>
+        <div className="mt-2"><Stars n={stars} label={`${stars}/3`} celebrate={fresh} /></div>
         <p className="mt-4 font-display text-[5.5rem] leading-none font-black text-felt-ink tnum" aria-label={`${r.score}/${r.maxScore}`}>
           {shown}<span className="text-[2.4rem] text-muted">/{r.maxScore}</span>
         </p>
@@ -248,8 +252,9 @@ function Quiz({ data, onFinished }) {
     inflight.current.add(p);
   }, [stageId]);
 
-  const choose = (qid, oid) => {
+  const choose = (qid, oid, el) => {
     if (left <= 0) return;
+    if (answers[qid] !== oid) burst(el, { count: 10, spread: 64, size: 8 });
     setAnswers((a) => ({ ...a, [qid]: oid }));
     save(qid, oid);
   };
@@ -343,7 +348,7 @@ function Quiz({ data, onFinished }) {
                 >
                   <input
                     type="radio" name={`q-${q._id}`} className="sr-only" checked={on}
-                    onChange={() => choose(q._id, o._id)} disabled={left <= 0}
+                    onChange={(e) => choose(q._id, o._id, e.target.closest('label'))} disabled={left <= 0}
                   />
                   <span className={`grid size-10 flex-none place-items-center rounded-xl text-[1.1rem] font-black ${tile.chip}`}>
                     {on ? <Check className="check-pop size-6" strokeWidth={3.5} aria-hidden /> : letters[i]}
