@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Download, FileText, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, FileText, Plus, RotateCcw, Timer, Trash2, X } from 'lucide-react';
 import { adminApi } from '../../lib/api';
 import { useLoad } from '../../lib/useLoad';
 import { fmtClock, fmtPhone, fmtShort, toLocalInput } from '../../lib/format';
@@ -52,17 +52,27 @@ const toServer = (f) => ({
   ...f,
   startsAt: f.startsAt ? new Date(f.startsAt).toISOString() : null,
   endsAt: f.endsAt ? new Date(f.endsAt).toISOString() : null,
-  questions: f.questions.map(({ key, showImage, ...q }) => ({ ...q, points: q.points === '' ? 1 : q.points, options: q.options.map(({ key: k, ...o }) => o) })),
+  questions: f.questions.map(({ key, showImage, ...q }) => ({ ...q, points: q.points === '' ? 1 : q.points, seconds: Number(q.seconds) || 0, options: q.options.map(({ key: k, ...o }) => o) })),
 });
 
-function QuestionCard({ q, index, count, onChange, onRemove, onMove }) {
+// Мүнөт:секунд — «1:30», «45 сек»
+const fmtSecs = (n) => (n >= 60 ? `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')} мүн` : `${n} сек`);
+
+function QuestionCard({ q, index, count, onChange, onRemove, onMove, defaultSeconds }) {
   const setOpt = (i, patch) => onChange({ ...q, options: q.options.map((o, j) => (j === i ? { ...o, ...patch } : o)) });
   const noCorrect = q.options.length > 0 && !q.options.some((o) => o.correct && o.text.trim());
   return (
     <li className="panel p-4">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold tnum">{index + 1}.</span>
-        <label className="ml-auto flex items-center gap-1.5 text-sm font-medium text-saffron-dark" title="Бала бул суроого туура жооп берсе ушунча тыйын алат">
+        <label className="ml-auto flex items-center gap-1.5 text-sm font-medium text-sky-dark" title="Бул суроого берилген убакыт. Бош калса — этаптын жалпы убактысы">
+          <Timer className="size-5" aria-hidden />сек
+          <input
+            type="number" min="5" max="600" step="1" className="input input-sm w-20 tnum" placeholder={String(defaultSeconds)}
+            value={q.seconds ? q.seconds : ''} onChange={(e) => onChange({ ...q, seconds: e.target.value === '' ? 0 : Number(e.target.value) })}
+          />
+        </label>
+        <label className="flex items-center gap-1.5 text-sm font-medium text-saffron-dark" title="Бала бул суроого туура жооп берсе ушунча тыйын алат">
           <Coin className="size-5" />Туура жооп үчүн
           <input
             type="number" min="0" max="10000" step="1" className="input input-sm w-20 tnum"
@@ -226,7 +236,7 @@ export default function StageEdit() {
       description: { ky: '', uz: '' },
       startsAt: start,
       endsAt: new Date(start.getTime() + 24 * 3600 * 1000),
-      durationMinutes: 30,
+      secondsPerQuestion: 30,
       advanceTop: 0,
       shuffleQuestions: true,
       shuffleOptions: true,
@@ -263,6 +273,8 @@ export default function StageEdit() {
   };
   const contestLink = `/admin/contests/${form.contest}`;
   const maxScore = form.questions.reduce((s, q) => s + (Number(q.points) || 0), 0);
+  const perQ = Math.max(5, Number(form.secondsPerQuestion) || 30);
+  const totalSecs = form.questions.reduce((s, q) => s + (Number(q.seconds) > 0 ? Number(q.seconds) : perQ), 0);
 
   const save = async (e) => {
     e?.preventDefault();
@@ -328,8 +340,8 @@ export default function StageEdit() {
           <Field label="Жабылат">
             <input type="datetime-local" required className="input" value={form.endsAt} onChange={(e) => update({ endsAt: e.target.value })} />
           </Field>
-          <Field label="Тесттин убактысы (мүнөт)" hint="Ар бир катышуучуга">
-            <input type="number" min="1" max="600" required className="input tnum" value={form.durationMinutes} onChange={(e) => update({ durationMinutes: e.target.value })} />
+          <Field label="Ар бир суроого (секунд)" hint={form.questions.length ? `Жалпы тест: ${fmtSecs(totalSecs)}` : 'Суроого өзүнчө убакыт да берсе болот'}>
+            <input type="number" min="5" max="600" required className="input tnum" value={form.secondsPerQuestion ?? 30} onChange={(e) => update({ secondsPerQuestion: e.target.value })} />
           </Field>
           <Field label="Кийинки этапка өтөт" hint="Мыкты N катышуучу; 0 — баары">
             <input type="number" min="0" className="input tnum" value={form.advanceTop} onChange={(e) => update({ advanceTop: e.target.value })} />
@@ -337,6 +349,7 @@ export default function StageEdit() {
         </div>
         <p className="-mt-2 text-sm text-muted">
           Катышуучу тестти «Ачылат» жана «Жабылат» убактысынын ортосунда каалаган убакта баштай алат. «Жабылат» убактысы келгенде баштаган тесттер да аяктайт.
+          Суроолор бирден, катуу ырааттуулукта чыгат: артка кайтууга же суроо тандоого болбойт. Суроонун убактысы бүтсө — жооп берилбеди деп кийинкиге өтөт.
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Toggle label="Сайтта көрсөтүү" hint="Өчүк болсо катышуучулар бул этапты көрбөйт" checked={form.published} onChange={(v) => update({ published: v })} />
@@ -372,6 +385,7 @@ export default function StageEdit() {
                 onChange={(next) => setQ(i, next)}
                 onRemove={() => update({ questions: form.questions.filter((_, j) => j !== i) })}
                 onMove={(d) => moveQ(i, d)}
+                defaultSeconds={perQ}
               />
             ))}
           </ol>

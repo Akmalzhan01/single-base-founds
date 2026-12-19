@@ -72,6 +72,7 @@ const questionSchema = new Schema({
   text: { type: String, required: true, trim: true, maxlength: 4000 },
   image: { type: String, trim: true, default: '' },
   points: { type: Number, default: 1, min: 0, max: 10000 }, // туура жооп үчүн тыйын (админ белгилейт)
+  seconds: { type: Number, default: 0, min: 0, max: 600 }, // бул суроого убакыт (сек); 0 — этаптын жалпы убактысы
   options: { type: [optionSchema], validate: [(v) => v.length >= 2 && v.length <= 10, '2–10 жооп болушу керек'] },
 });
 
@@ -82,7 +83,9 @@ const stageSchema = new Schema({
   description: i18n(),
   startsAt: { type: Date, required: true },
   endsAt: { type: Date, required: true },
-  durationMinutes: { type: Number, default: 30, min: 1, max: 600 },
+  durationMinutes: { type: Number, default: 30, min: 1, max: 600 }, // суроолордун убактысынан автоматтык эсептелет
+  // Ар бир суроого берилген убакыт (сек). Убакыт бүтсө — кийинки суроого өтөт
+  secondsPerQuestion: { type: Number, default: 30, min: 5, max: 600 },
   questions: [questionSchema],
   shuffleQuestions: { type: Boolean, default: true },
   shuffleOptions: { type: Boolean, default: true },
@@ -114,6 +117,9 @@ const attemptSchema = new Schema({
   stage: { type: ObjectId, ref: 'MeldeshStage', required: true },
   age: Number, // катышуучунун жаш тобу (Entry.age)
   questionIds: [ObjectId], // катышуучуга көрсөтүлгөн тартипте
+  // Суроолор катуу ырааттуулукта: бала азыркы суроону гана көрөт, артка кайта албайт
+  current: { type: Number, default: 0 }, // азыркы суроонун индекси (questionIds ичинде)
+  questionStartedAt: Date, // азыркы суроо качан ачылды
   seed: { type: Number, default: 0 }, // жооптордун тартибин аралаштыруу үчүн
   answers: [answerSchema],
   startedAt: { type: Date, required: true },

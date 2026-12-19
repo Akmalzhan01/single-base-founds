@@ -5,6 +5,8 @@ const coins = require('./coins');
 
 const LANGS = ['ky', 'uz'];
 const GRACE_MS = 10 * 1000; // тармак кечиккенде акыркы жоопту кабыл алуу үчүн
+const STEP_GRACE_MS = 3000; // суроонун убактысы бүткөндөн кийин жоопту ушунча убакыт кабыл алабыз (тармак)
+const SKEW_MS = 1500; // баланын сааты серверден бир аз алдыда болсо да «убакыт бүттү» кабыл алынат
 
 // ---- Жаш ----
 const ageAt = (birthDate, at = new Date()) => {
@@ -99,6 +101,87 @@ const finalize = async (attempt, stage, now = new Date()) => {
   await attempt.save();
   await coins.awardStage(attempt);
   return attempt;
+};
+
+// ---- Суроого убакыт ----
+// Суроонун өз убактысы (сек); 0 болсо — этаптын жалпы убактысы
+const secondsOf = (stage, q) => (q && q.seconds > 0 ? q.seconds : stage.secondsPerQuestion || 30);
+const totalSeconds = (stage) => stage.questions.reduce((n, q) => n + secondsOf(stage, q), 0);
+const questionOf = (stage, qid) => stage.questions.find((q) => String(q._id) === String(qid));
+
+// index-суроо startedAt'та ачылса, качан бүтөт (мс). Жалпы мөөнөттөн ашпайт
+const questionEndAt = (stage, attempt, index, startedAt) => {
+  const q = questionOf(stage, attempt.questionIds[index]);
+  return Math.min(new Date(startedAt).getTime() + (q ? secondsOf(stage, q) : 0) * 1000, attempt.deadline.getTime());
+};
+
+// Убактысы өткөн суроолорду өткөрүп жиберет — бала чыгып кетсе да саат токтобойт.
+// Бардык суроолор бүтсө же жалпы мөөнөт өтсө — тест жыйынтыкталат.
+const syncAttempt = async (attempt, stage, now = Date.now()) => {
+  if (!attempt || attempt.status !== 'active') return attempt;
+  if (!attempt.questionStartedAt) {
+    // Эски (ырааттуу эмес) аракет: биринчи суроодон азыр башталат
+    await Attempt.updateOne({ _id: attempt._id, questionStartedAt: { $exists: false } }, { $set: { current: 0, questionStartedAt: new Date(now) } });
+    attempt.current = 0;
+    attempt.questionStartedAt = new Date(now);
+  }
+  const n = attempt.questionIds.length;
+  const from = attempt.current || 0;
+  let current = from;
+  let startedAt = attempt.questionStartedAt;
+  while (current < n) {
+    const end = questionEndAt(stage, attempt, current, startedAt);
+    if (now <= end + STEP_GRACE_MS) break;
+    current += 1;
+    startedAt = new Date(end);
+  }
+  if (current >= n) return finalize(attempt, stage, new Date(Math.min(now, startedAt.getTime())));
+  if (now > attempt.deadline.getTime() + STEP_GRACE_MS) return finalize(attempt, stage, new Date(now));
+  if (current !== from) {
+    const r = await Attempt.updateOne(
+      { _id: attempt._id, status: 'active', current: from },
+      { $set: { current, questionStartedAt: startedAt } },
+    );
+    if (!r.modifiedCount) return Attempt.findById(attempt._id); // башка суроо аны мурунураак жылдырды
+    attempt.current = current;
+    attempt.questionStartedAt = startedAt;
+  }
+  return attempt;
+};
+
+// Азыркы суроого жооп берүү (option) же убакыт бүткөндө өткөрүп жиберүү (option жок).
+// Башка суроого жооп кабыл алынбайт — бала артка же алдыга секире албайт.
+const stepAttempt = async (attempt, stage, { question, option }, now = Date.now()) => {
+  attempt = await syncAttempt(attempt, stage, now);
+  if (!attempt || attempt.status !== 'active') return attempt;
+  const idx = attempt.current;
+  if (String(attempt.questionIds[idx]) !== String(question)) return attempt; // эски суроо — азыркы абал кайтат
+  const end = questionEndAt(stage, attempt, idx, attempt.questionStartedAt);
+  if (!option && now < end - SKEW_MS) return attempt; // убакыт али бүтө элек
+  const update = { $set: { current: idx + 1, questionStartedAt: new Date(now) } };
+  if (option) update.$push = { answers: { question: attempt.questionIds[idx], option, at: new Date(now) } };
+  if (option && attempt.answers.some((a) => String(a.question) === String(question))) {
+    await Attempt.updateOne({ _id: attempt._id, status: 'active', current: idx }, { $pull: { answers: { question: attempt.questionIds[idx] } } });
+  }
+  await Attempt.updateOne({ _id: attempt._id, status: 'active', current: idx }, update);
+  const fresh = await Attempt.findById(attempt._id);
+  if (fresh.status === 'active' && fresh.current >= fresh.questionIds.length) return finalize(fresh, stage, new Date(now));
+  return syncAttempt(fresh, stage, now);
+};
+
+// Тест учурунда: азыркы суроо гана (туура жооп ЖОК), калганы көрүнбөйт
+const currentQuestion = (attempt, stage) => {
+  const q = questionOf(stage, attempt.questionIds[attempt.current]);
+  if (!q) return null;
+  const opts = q.options.map((o) => ({ _id: o._id, text: o.text }));
+  return {
+    _id: q._id,
+    text: q.text,
+    image: q.image || '',
+    points: q.points,
+    seconds: secondsOf(stage, q),
+    options: stage.shuffleOptions ? shuffle(opts, attempt.seed ^ hash(String(q._id))) : opts,
+  };
 };
 
 // Убактысы бүткөн, бирок аяктабай калган аракеттерди жабат
@@ -251,7 +334,9 @@ const publicStage = (s, lang) => ({
   description: pick(s.description, lang),
   startsAt: s.startsAt,
   endsAt: s.endsAt,
-  durationMinutes: s.durationMinutes,
+  durationMinutes: Math.max(1, Math.ceil(totalSeconds(s) / 60)),
+  secondsPerQuestion: s.secondsPerQuestion || 30,
+  totalSeconds: totalSeconds(s),
   questionCount: s.questions.length,
   maxScore: s.questions.reduce((sum, q) => sum + q.points, 0),
   advanceTop: s.advanceTop,
@@ -308,6 +393,13 @@ module.exports = {
   entryAge,
   reviewOpen,
   GRACE_MS,
+  STEP_GRACE_MS,
+  secondsOf,
+  totalSeconds,
+  questionEndAt,
+  syncAttempt,
+  stepAttempt,
+  currentQuestion,
   pick,
   shuffle,
   stagePhase,

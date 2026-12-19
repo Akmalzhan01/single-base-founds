@@ -114,7 +114,7 @@ const myStageStates = async (contest, stages, participant, registered, rankOpen)
   const out = new Map();
   for (const stage of stages) {
     let a = byStage.get(String(stage._id));
-    if (a && a.status === 'active' && a.deadline < new Date()) a = await svc.finalize(a, stage);
+    if (a && a.status === 'active') a = await svc.syncAttempt(a, stage);
     if (a && a.status === 'finished') {
       out.set(String(stage._id), {
         state: 'done',
@@ -410,17 +410,19 @@ const attemptView = async (attempt, stage, contest, lang) => {
       coins: await coinsOf(attempt),
     };
   }
+  // Катуу ырааттуулук: азыркы суроо гана жана анын бүтүү убактысы
   return {
     ...base,
-    questions: svc.attemptQuestions(attempt, stage),
-    answers: Object.fromEntries(attempt.answers.map((a) => [String(a.question), String(a.option)])),
+    index: attempt.current || 0,
+    total: attempt.questionIds.length,
+    question: svc.currentQuestion(attempt, stage),
+    questionEndsAt: new Date(svc.questionEndAt(stage, attempt, attempt.current || 0, attempt.questionStartedAt || attempt.startedAt)),
   };
 };
 
 router.get('/stages/:id/attempt', auth.requireParticipant, catchAsync(async (req, res, next) => {
   const { stage, contest } = await loadStage(req.params.id);
-  let attempt = await Attempt.findOne({ stage: stage._id, participant: req.participant._id });
-  if (attempt && attempt.status === 'active' && attempt.deadline < new Date()) attempt = await svc.finalize(attempt, stage);
+  let attempt = await svc.syncAttempt(await Attempt.findOne({ stage: stage._id, participant: req.participant._id }), stage);
   if (!attempt) {
     const stages = await svc.contestStages(contest._id);
     const registered = await svc.isRegistered(contest._id, req.participant._id);
@@ -461,40 +463,48 @@ router.post('/stages/:id/start', auth.requireParticipant, catchAsync(async (req,
         questionIds: stage.shuffleQuestions ? svc.shuffle(ids, seed) : ids,
         seed,
         startedAt: now,
-        deadline: new Date(Math.min(now.getTime() + stage.durationMinutes * 60000, stage.endsAt.getTime())),
+        current: 0,
+        questionStartedAt: now,
+        // Жалпы мөөнөт = суроолордун убактысынын суммасы (+ тармак үчүн запас), этап жабылгандан ашпайт
+        deadline: new Date(Math.min(
+          now.getTime() + svc.totalSeconds(stage) * 1000 + ids.length * svc.STEP_GRACE_MS + 5000,
+          stage.endsAt.getTime(),
+        )),
       });
     } catch (err) {
       if (err.code !== 11000) throw err; // эки жолу басылса — бар аракетти кайтарабыз
       attempt = await Attempt.findOne({ stage: stage._id, participant: req.participant._id });
     }
   }
-  if (attempt.status === 'active' && attempt.deadline < new Date()) attempt = await svc.finalize(attempt, stage);
+  attempt = await svc.syncAttempt(attempt, stage);
   res.json({ success: true, data: await attemptView(attempt, stage, contest, langOf(req)) });
 }));
 
-router.put('/stages/:id/answer', auth.requireParticipant, catchAsync(async (req, res, next) => {
-  const { question, option } = req.body;
-  if (!mongoose.isValidObjectId(req.params.id) || !mongoose.isValidObjectId(question) || !mongoose.isValidObjectId(option)) {
-    return next(new AppError('bad_request', 400));
+// Азыркы суроого жооп берүү же убакыт бүткөндө өткөрүү (option: null). Жооп бир жолу берилет,
+// андан кийин кийинки суроо ачылат — артка кайтуу жок. Жооп: тесттин жаңы абалы
+const step = catchAsync(async (req, res, next) => {
+  const { question } = req.body;
+  const option = req.body.option || null;
+  if (!mongoose.isValidObjectId(question) || (option && !mongoose.isValidObjectId(option))) return next(new AppError('bad_request', 400));
+  const { stage, contest } = await loadStage(req.params.id);
+  let attempt = await Attempt.findOne({ stage: stage._id, participant: req.participant._id });
+  if (!attempt) return next(new AppError('not_found', 404));
+  if (option) {
+    const q = stage.questions.id(question);
+    if (!q || !q.options.id(option)) return next(new AppError('bad_request', 400));
   }
-  const attempt = await Attempt.findOne({ stage: req.params.id, participant: req.participant._id, status: 'active' });
-  if (!attempt) return next(new AppError('attempt_closed', 409));
-  if (Date.now() > attempt.deadline.getTime() + svc.GRACE_MS) return next(new AppError('time_up', 409));
-  if (!attempt.questionIds.some((q) => String(q) === String(question))) return next(new AppError('bad_request', 400));
-  const stage = await Stage.findById(attempt.stage).select('questions._id questions.options._id');
-  const q = stage?.questions.id(question);
-  if (!q || !q.options.id(option)) return next(new AppError('bad_request', 400));
-  // Атомдук жаңылоо: бир суроого бир гана жооп
-  await Attempt.updateOne({ _id: attempt._id, status: 'active' }, { $pull: { answers: { question: q._id } } });
-  await Attempt.updateOne({ _id: attempt._id, status: 'active' }, { $push: { answers: { question: q._id, option, at: new Date() } } });
-  res.json({ success: true });
-}));
+  attempt = await svc.stepAttempt(attempt, stage, { question, option });
+  res.json({ success: true, data: await attemptView(attempt, stage, contest, langOf(req)) });
+});
+router.post('/stages/:id/step', auth.requireParticipant, step);
+router.put('/stages/:id/answer', auth.requireParticipant, step); // эски кардарлар үчүн
 
 router.post('/stages/:id/finish', auth.requireParticipant, catchAsync(async (req, res, next) => {
   const { stage, contest } = await loadStage(req.params.id);
   let attempt = await Attempt.findOne({ stage: stage._id, participant: req.participant._id });
   if (!attempt) return next(new AppError('not_found', 404));
-  attempt = await svc.finalize(attempt, stage);
+  // Тестти мөөнөтүнөн мурун бүтүрүүгө болбойт: суроолор убактысы менен гана өтөт
+  attempt = await svc.syncAttempt(attempt, stage);
   res.json({ success: true, data: await attemptView(attempt, stage, contest, langOf(req)) });
 }));
 

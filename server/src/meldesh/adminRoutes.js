@@ -319,7 +319,8 @@ const stageIn = (body, existing) => {
     description: i18nIn(body.description),
     startsAt: toDate(body.startsAt),
     endsAt: toDate(body.endsAt),
-    durationMinutes: Math.min(600, Math.max(1, Math.floor(Number(body.durationMinutes) || 30))),
+    // Ар бир суроого убакыт (сек); тесттин жалпы убактысы ушундан эсептелет
+    secondsPerQuestion: Math.min(600, Math.max(5, Math.floor(Number(body.secondsPerQuestion) || 30))),
     shuffleQuestions: body.shuffleQuestions !== false,
     shuffleOptions: body.shuffleOptions !== false,
     advanceTop: Math.max(0, Math.floor(Number(body.advanceTop) || 0)),
@@ -347,9 +348,20 @@ const stageIn = (body, existing) => {
       if (options.length > 10) throw new AppError(`${i + 1}-суроодо 10дон ашык жооп`, 400);
       if (!options.some((o) => o.correct)) throw new AppError(`${i + 1}-суроодо туура жооп белгиленген эмес`, 400);
       const points = Number(q.points);
-      return { ...keepId(q._id), text: str(q.text, 4000), image: imageUrl(q.image), points: Number.isFinite(points) ? Math.min(10000, Math.max(0, Math.round(points))) : 1, options };
+      const secs = Math.floor(Number(q.seconds) || 0);
+      return {
+        ...keepId(q._id),
+        text: str(q.text, 4000),
+        image: imageUrl(q.image),
+        points: Number.isFinite(points) ? Math.min(10000, Math.max(0, Math.round(points))) : 1,
+        seconds: secs > 0 ? Math.min(600, Math.max(5, secs)) : 0, // 0 — этаптын жалпы убактысы
+        options,
+      };
     });
   }
+  const qs = data.questions || existing?.questions || [];
+  const total = qs.reduce((n, q) => n + (q.seconds > 0 ? q.seconds : data.secondsPerQuestion), 0);
+  data.durationMinutes = Math.min(600, Math.max(1, Math.ceil(total / 60)));
   return data;
 };
 
@@ -654,7 +666,7 @@ router.get('/participants/:id/detail', catchAsync(async (req, res) => {
 router.get('/attempts/:id', catchAsync(async (req, res) => {
   let attempt = await byId(Attempt, req.params.id);
   const stage = await byId(Stage, attempt.stage);
-  if (attempt.status === 'active' && attempt.deadline < new Date()) attempt = await svc.finalize(attempt, stage);
+  attempt = await svc.syncAttempt(attempt, stage);
   const [participant, contest] = await Promise.all([
     Participant.findById(attempt.participant).select('firstName lastName phone').lean(),
     Contest.findById(attempt.contest).select('title groupByAge').lean(),
@@ -669,7 +681,7 @@ router.get('/attempts/:id', catchAsync(async (req, res) => {
       _id: attempt._id,
       participant: participant && { _id: participant._id, name: svc.nameOf(participant), phone: participant.phone },
       contest: { _id: attempt.contest, title: contest ? svc.pick(contest.title, 'ky') : '—' },
-      stage: { _id: stage._id, order: stage.order, title: svc.pick(stage.title, 'ky'), durationMinutes: stage.durationMinutes },
+      stage: { _id: stage._id, order: stage.order, title: svc.pick(stage.title, 'ky'), durationMinutes: stage.durationMinutes, secondsPerQuestion: stage.secondsPerQuestion || 30 },
       status: attempt.status,
       startedAt: attempt.startedAt,
       finishedAt: attempt.finishedAt || null,
@@ -692,6 +704,7 @@ router.get('/attempts/:id', catchAsync(async (req, res) => {
           text: q.text,
           image: q.image || '',
           points: q.points,
+          seconds: svc.secondsOf(stage, q),
           earned: isRight ? q.points : 0,
           right: isRight,
           chosen: ans ? String(ans.option) : null,

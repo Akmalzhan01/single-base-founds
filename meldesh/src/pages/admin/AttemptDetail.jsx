@@ -40,9 +40,9 @@ function QuestionRow({ q }) {
       </ul>
       <p className="border-t border-line bg-wool px-4 py-1.5 text-xs text-muted">
         {!answered
-          ? 'Жооп берген жок'
+          ? (q.seconds ? `Жооп берген жок: ${q.seconds} сек убактысы бүттү` : 'Жооп берген жок')
           : q.atMs !== null
-            ? <>Тест башталгандан <span className="font-semibold text-ink tnum">{fmtClock(q.atMs)}</span> кийин жооп берди{q.gapMs !== null ? <>, бул суроого болжол менен <span className="font-semibold text-ink tnum">{fmtClock(q.gapMs)}</span></> : null}</>
+            ? <>Тест башталгандан <span className="font-semibold text-ink tnum">{fmtClock(q.atMs)}</span> кийин жооп берди{q.gapMs !== null ? <>, бул суроого болжол менен <span className="font-semibold text-ink tnum">{fmtClock(q.gapMs)}</span></> : null}{q.seconds ? ` (берилген ${q.seconds} сек)` : ''}</>
             : 'Жооп берилген (убактысы жазылган эмес)'}
       </p>
     </li>
@@ -96,7 +96,7 @@ export default function AttemptDetail() {
         <Stat label="Тыйын" value={done ? data.score : '—'} sub={`максимум ${data.maxScore}`} />
         <Stat label="Туура жооп" value={done ? `${data.correctCount}/${data.questions.length}` : `${answered}/${data.questions.length}`} sub={done ? undefined : 'азыр тапшырып жатат'} />
         <Stat label="Орун" value={data.rank ? `${data.rank}` : '—'} sub={data.rankAge ? `${data.rankAge} жаштагылардын ичинде` : undefined} />
-        <Stat label="Кеткен убакыт" value={done ? fmtClock(data.durationMs) : '—'} sub={`берилген: ${data.stage.durationMinutes} мүн`} />
+        <Stat label="Кеткен убакыт" value={done ? fmtClock(data.durationMs) : '—'} sub={`ар суроого ${data.stage.secondsPerQuestion || 30} сек`} />
         <Stat label="Башталды" value={fmtDateTime(data.startedAt).split(', ').pop()} sub={fmtDateTime(data.startedAt)} />
         <Stat label="Бүттү" value={data.finishedAt ? fmtDateTime(data.finishedAt).split(', ').pop() : '—'} sub={data.finishedAt ? fmtDateTime(data.finishedAt) : `мөөнөтү: ${fmtDateTime(data.deadline)}`} />
       </div>
