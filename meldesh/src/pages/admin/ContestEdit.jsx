@@ -5,6 +5,7 @@ import { adminApi } from '../../lib/api';
 import { useLoad } from '../../lib/useLoad';
 import { fmtClock, fmtDate, fmtPhone, fmtShort } from '../../lib/format';
 import { ErrorBox, Field, FormError, Loading, Pill, Spinner } from '../../components/ui';
+import { Coin } from '../../components/Coin';
 import { AgeFilter, I18nField, ImageInput, PHASE, PageHead, Toggle, errMsg } from './adminUi';
 
 const EMPTY = { title: { ky: '', uz: '' }, description: { ky: '', uz: '' }, image: '', status: 'draft', registrationOpen: true, ageMin: 0, ageMax: 0, groupByAge: true, certificates: true };
@@ -67,7 +68,7 @@ function ContestForm({ initial, onSaved, isNew }) {
         </div>
         <Toggle
           label="Диплом жана сертификат"
-          hint="Этап бүткөндө катышуучулар PDF жүктөп алат (1–3-орун — диплом)"
+          hint="Этап бүткөндө сертификат ачылат. Мелдеш толук бүткөндө орундар чыгат, 1–3-орун диплом алат"
           checked={form.certificates !== false} onChange={set('certificates')}
         />
       </div>
@@ -168,6 +169,7 @@ function RankingTab({ contest }) {
   const { data, error, reload } = useLoad(() => adminApi(`/contests/${contest._id}/results${gq ? `?${gq}` : ''}`).then((r) => r.data), [contest._id, age]);
   if (error) return <ErrorBox text={errMsg(error)} onRetry={reload} retryLabel="Кайра жүктөө" />;
   if (!data) return <Loading />;
+  const stages = [...contest.stages].sort((a, b) => a.order - b.order);
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -176,24 +178,41 @@ function RankingTab({ contest }) {
           <Download className="size-4" aria-hidden />Excel үчүн жүктөө (CSV)
         </a>
       </div>
+      <p className="text-sm text-muted">
+        Ар бир этапта канча тыйын алганы өз тилкесинде. Сайтта балдар бул рейтингди мелдештин акыркы этабы жабылгандан кийин гана көрүшөт, ага чейин өз тыйындарын гана көрүшөт.
+      </p>
       {!data.length ? <p className="panel p-4 text-muted">Жыйынтык али жок.</p> : (
         <div className="panel overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line text-muted">
               <tr>
                 <th className="px-4 py-2 font-medium">Орун</th><th className="px-4 py-2 font-medium">Аты-жөнү</th><th className="px-4 py-2 font-medium">Жашы</th><th className="px-4 py-2 font-medium">Телефон</th>
-                <th className="px-4 py-2 font-medium">Тыйын</th><th className="px-4 py-2 font-medium">Этап</th><th className="px-4 py-2 font-medium">Убакыт</th>
+                {stages.map((s) => (
+                  <th key={s._id} className="px-3 py-2 text-right font-medium whitespace-nowrap" title={s.title?.ky}>{s.order}-этап</th>
+                ))}
+                <th className="px-4 py-2 text-right font-medium">Жалпы</th><th className="px-4 py-2 font-medium">Убакыт</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line tnum">
               {data.map((r) => (
-                <tr key={r.participant}>
+                <tr key={r.participant} className="hover:bg-wool/60">
                   <td className="px-4 py-2 font-semibold">{r.rank}</td>
-                  <td className="px-4 py-2">{r.name}</td>
+                  <td className="px-4 py-2 whitespace-nowrap">
+                    <Link to={`/admin/participants/${r.participant}`} className="font-medium text-ink hover:underline">{r.name}</Link>
+                  </td>
                   <td className="px-4 py-2">{r.age || '—'}</td>
                   <td className="px-4 py-2 whitespace-nowrap">{fmtPhone(r.phone)}</td>
-                  <td className="px-4 py-2">{r.score}/{r.maxScore}</td>
-                  <td className="px-4 py-2">{r.stages}</td>
+                  {stages.map((s) => {
+                    const x = r.byStage?.[s._id];
+                    return (
+                      <td key={s._id} className="px-3 py-2 text-right whitespace-nowrap">
+                        {x ? <span className="inline-flex items-center gap-1"><Coin className="size-3.5" />{x.score}<span className="text-muted">/{x.maxScore}</span></span> : <span className="text-muted" title="Бул этапты тапшырган эмес">—</span>}
+                      </td>
+                    );
+                  })}
+                  <td className="px-4 py-2 text-right whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 font-semibold"><Coin className="size-4" />{r.score}<span className="font-normal text-muted">/{r.maxScore}</span></span>
+                  </td>
                   <td className="px-4 py-2">{fmtClock(r.durationMs)}</td>
                 </tr>
               ))}

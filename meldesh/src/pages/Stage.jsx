@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Clock, Grid3x3, ListChecks, Trophy, WifiOff, X, ZoomIn } from 'lucide-react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Clock, Grid3x3, ListChecks, Lock, Trophy, WifiOff, X, ZoomIn } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/auth';
@@ -194,12 +194,17 @@ function Result({ data, onRefresh }) {
         </dl>
 
         {data.coins && <Balance c={data.coins} />}
+        {!data.rankOpen && data.rankingOpensAt && (
+          <p className="mt-4 flex items-center justify-center gap-1.5 text-[15px] font-bold text-muted">
+            <Lock className="size-4 flex-none text-saffron-dark" aria-hidden />{t('rating.placeLater', { d: fmtShort(data.rankingOpensAt, lang) })}
+          </p>
+        )}
 
         <Rewards
           stage={s}
           rank={r.rank}
           name={me ? `${me.firstName} ${me.lastName}` : ''}
-          certificates={data.certificates && Boolean(r.rank)}
+          certificates={data.certificates}
           reviewOpen={data.reviewOpen}
           onRefresh={onRefresh}
         />

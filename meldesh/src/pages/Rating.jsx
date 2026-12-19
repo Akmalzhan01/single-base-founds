@@ -1,10 +1,10 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Crown } from 'lucide-react';
+import { ArrowLeft, Crown, Lock } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/auth';
 import { useLoad } from '../lib/useLoad';
-import { fmtClock } from '../lib/format';
+import { fmtClock, fmtShort } from '../lib/format';
 import { ErrorBox, Loading } from '../components/ui';
 import { Coin } from '../components/Coin';
 import NotFound from './NotFound';
@@ -103,6 +103,20 @@ export default function Rating() {
         <Crown className="crown-wobble size-9 text-sun" aria-hidden />{t('contest.rating')}
       </h1>
 
+      {data?.locked ? (
+        <section className="rise panel mt-5 p-6 text-center">
+          <span className="mx-auto grid size-16 place-items-center rounded-full bg-sun-tint"><Lock className="size-8 text-saffron-dark" aria-hidden /></span>
+          <h2 className="mt-3 text-[1.6rem]">{t('rating.lockedTitle')}</h2>
+          {data.opensAt && <p className="mt-2 font-extrabold text-ink tnum">{t('rating.lockedLead', { d: fmtShort(data.opensAt, lang) })}</p>}
+          <p className="mx-auto mt-2 max-w-md font-bold text-muted">{t('rating.lockedHint')}</p>
+          {c.overall && (
+            <p className="mx-auto mt-4 flex w-fit items-center gap-2 rounded-[20px] bg-felt-tint px-4 py-2.5 font-extrabold text-felt-ink tnum">
+              <Coin className="size-6" />{t('contest.collected')}: {c.overall.score}
+            </p>
+          )}
+        </section>
+      ) : (
+      <>
       <div className="mt-4 grid gap-2">
         {tabs.length > 1 && <Chips items={tabs} value={tab} onChange={(v) => set({ stage: v })} label={t('contest.route')} />}
         {ages.length > 2 && <Chips items={ages} value={age} onChange={(v) => set({ age: v })} label={t('rating.ageGroup')} />}
@@ -129,6 +143,8 @@ export default function Rating() {
       )}
       {data && data.total > data.rows.length && (
         <p className="mt-3 text-center text-sm font-bold text-muted">{t('rating.limited', { n: data.rows.length })}</p>
+      )}
+      </>
       )}
     </div>
   );

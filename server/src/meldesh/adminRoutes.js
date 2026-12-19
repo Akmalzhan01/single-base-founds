@@ -445,11 +445,13 @@ router.get('/stages/:id/results', catchAsync(async (req, res) => {
 
 router.get('/contests/:id/results', catchAsync(async (req, res) => {
   const contest = await byId(Contest, req.params.id);
-  const stages = await Stage.find({ contest: contest._id }).select('_id').lean();
+  const stages = await Stage.find({ contest: contest._id }).select('_id order').sort({ order: 1, startsAt: 1 }).lean();
   const rows = await phonesOf(await svc.contestRanking(contest._id, stages.map((s) => s._id), { age: ageQ(req.query.age) }));
+  // Ар бир этаптын тыйыны өз тилкесинде; тапшырбаган этап — бош
   return sendResults(res, req.query.format, 'jalpy-reyting', rows,
-    ['Орун', 'Аты-жөнү', 'Жашы', 'Телефон', 'Упай', 'Максимум', 'Этаптар', 'Убакыт'],
-    (r) => [r.rank, r.name, r.age || '', `+${r.phone}`, r.score, r.maxScore, r.stages, fmtDuration(r.durationMs)]);
+    ['Орун', 'Аты-жөнү', 'Жашы', 'Телефон', ...stages.map((s) => `${s.order}-этап (тыйын)`), 'Жалпы тыйын', 'Максимум', 'Убакыт'],
+    (r) => [r.rank, r.name, r.age || '', `+${r.phone}`, ...stages.map((s) => r.byStage[String(s._id)]?.score ?? ''),
+      r.score, r.maxScore, fmtDuration(r.durationMs)]);
 }));
 
 // Катышуучунун аракетин өчүрүү — техникалык көйгөйдөн кийин кайра тапшыруу үчүн

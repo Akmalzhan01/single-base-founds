@@ -135,7 +135,7 @@ function Diplomas({ contests }) {
   const { t, to, lang } = useI18n();
   const { me } = useAuth();
   const items = contests.flatMap((c) => (c.certificates === false ? [] : c.stages
-    .filter((s) => s.phase === 'ended' && s.my?.state === 'done' && s.my.rank)
+    .filter((s) => s.phase === 'ended' && s.my?.state === 'done')
     .map((s) => ({ s, c }))))
     .sort((a, b) => new Date(b.s.endsAt) - new Date(a.s.endsAt));
   if (!items.length) return null;
@@ -147,7 +147,7 @@ function Diplomas({ contests }) {
       <ul className="grid gap-4 sm:grid-cols-2">
         {items.map(({ s, c }) => {
           const href = `/api/meldesh/stages/${s._id}/certificate?lang=${lang}`;
-          const winner = s.my.rank <= 3;
+          const winner = s.my.rank >= 1 && s.my.rank <= 3;
           return (
             <li key={s._id} className="panel p-3">
               <a href={href} download className="diploma-link block" aria-label={t(winner ? 'cert.diploma' : 'cert.certificate')}>

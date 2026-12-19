@@ -34,13 +34,15 @@ function StageAction({ s, certificates }) {
       <div className="mt-3 grid gap-2">
         <span className="inline-flex w-fit items-center gap-1.5 rounded-xl bg-felt-tint px-3 py-2 text-[15px] font-extrabold text-felt-ink tnum">
           <Check className="size-4" strokeWidth={3} aria-hidden />
-          {my.rankAge
-            ? t('state.doneAge', { score: my.score, max: my.maxScore, rank: my.rank, g: my.rankAge })
-            : t('state.done', { score: my.score, max: my.maxScore, rank: my.rank })}
+          {!my.rank
+            ? t('state.doneCoins', { score: my.score, max: my.maxScore })
+            : my.rankAge
+              ? t('state.doneAge', { score: my.score, max: my.maxScore, rank: my.rank, g: my.rankAge })
+              : t('state.done', { score: my.score, max: my.maxScore, rank: my.rank })}
         </span>
         {ended ? (
           <div className="flex flex-wrap gap-2">
-            {certificates && <CertificateLink href={`/api/meldesh/stages/${s._id}/certificate?lang=${lang}`} winner={my.rank <= 3} />}
+            {certificates && <CertificateLink href={`/api/meldesh/stages/${s._id}/certificate?lang=${lang}`} winner={my.rank >= 1 && my.rank <= 3} />}
             {canReview(s) && (
               <Link to={to(`/stage/${s._id}/review`)} className="btn btn-sm btn-sky"><ListChecks className="size-4" aria-hidden />{t('result.review')}</Link>
             )}

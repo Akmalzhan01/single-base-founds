@@ -106,7 +106,8 @@ router.put('/auth/me', auth.requireParticipant, catchAsync(async (req, res, next
 // ---------- Мелдештер ----------
 
 // Катышуучунун ар бир этаптагы абалы
-const myStageStates = async (contest, stages, participant, registered) => {
+// rankOpen — мелдеш толук бүттүбү: орундар ошондо гана көрсөтүлөт
+const myStageStates = async (contest, stages, participant, registered, rankOpen) => {
   if (!participant) return new Map();
   const attempts = await Attempt.find({ participant: participant._id, stage: { $in: stages.map((s) => s._id) } });
   const byStage = new Map(attempts.map((a) => [String(a.stage), a]));
@@ -121,7 +122,7 @@ const myStageStates = async (contest, stages, participant, registered) => {
         maxScore: a.maxScore,
         correctCount: a.correctCount,
         durationMs: a.durationMs,
-        ...(await svc.rankOf(a, contest)),
+        ...(rankOpen ? await svc.rankOf(a, contest) : {}),
       });
     } else if (a) {
       out.set(String(stage._id), { state: 'in_progress', deadline: a.deadline });
@@ -133,21 +134,30 @@ const myStageStates = async (contest, stages, participant, registered) => {
   return out;
 };
 
-// Мелдеш толук бүттүбү (жалпы сертификат үчүн)
+// Мелдеш толук бүттүбү: рейтинг, орундар жана жалпы сертификат ошондо гана ачылат.
+// Ага чейин бала тыйын чогулта берет, бирок эч кандай орунду көрбөйт.
 const contestFinished = (contest, stages) =>
   contest.status === 'archived' || (stages.length > 0 && stages.every((s) => svc.stagePhase(s) === 'ended'));
+// Рейтинг качан ачылат: акыркы этап жабылганда
+const rankingOpensAt = (stages) => (stages.length ? stages.reduce((m, s) => (s.endsAt > m ? s.endsAt : m), stages[0].endsAt) : null);
 
 const contestView = async (contest, lang, participant) => {
   const stages = await svc.contestStages(contest._id);
   const entry = await svc.entryOf(contest._id, participant?._id);
   const registered = Boolean(entry);
-  const states = await myStageStates(contest, stages, participant, registered);
-  const participants = await Entry.countDocuments({ contest: contest._id });
   const finished = contestFinished(contest, stages);
+  const states = await myStageStates(contest, stages, participant, registered, finished);
+  const participants = await Entry.countDocuments({ contest: contest._id });
   let overall = null;
-  if (participant && registered && [...states.values()].some((x) => x.state === 'done')) {
-    overall = await svc.contestRankOf(contest, stages.map((s) => s._id), participant._id, svc.entryAge(entry, participant));
-    if (overall) overall = { rank: overall.rank, rankAge: overall.rankAge, score: overall.score, maxScore: overall.maxScore, total: overall.total };
+  const done = [...states.values()].filter((x) => x.state === 'done');
+  if (participant && registered && done.length) {
+    if (finished) {
+      overall = await svc.contestRankOf(contest, stages.map((s) => s._id), participant._id, svc.entryAge(entry, participant));
+      if (overall) overall = { rank: overall.rank, rankAge: overall.rankAge, score: overall.score, maxScore: overall.maxScore, total: overall.total };
+    } else {
+      // Мелдеш бүтө элек: чогулган тыйындар гана, орун жок
+      overall = { rank: null, rankAge: null, score: done.reduce((n, x) => n + x.score, 0), maxScore: done.reduce((n, x) => n + x.maxScore, 0), total: null };
+    }
   }
   return {
     ...svc.publicContest(contest, lang),
@@ -155,6 +165,7 @@ const contestView = async (contest, lang, participant) => {
     registered,
     myAge: registered ? svc.entryAge(entry, participant) : null,
     finished,
+    rankingOpensAt: rankingOpensAt(stages),
     overall,
     stages: stages.map((s) => ({ ...svc.publicStage(s, lang), my: states.get(String(s._id)) || null })),
     serverNow: new Date(),
@@ -221,6 +232,13 @@ router.get('/contests/:id/ranking', auth.optionalParticipant, catchAsync(async (
   if (!contest) return next(new AppError('not_found', 404));
   const stages = await svc.contestStages(contest._id);
   const stageIds = stages.map((s) => s._id);
+  // Мелдеш бүтмөйүнчө рейтинг жабык — бала эч кимдин ордун көрбөйт
+  if (!contestFinished(contest, stages)) {
+    return res.json({
+      success: true,
+      data: { locked: true, opensAt: rankingOpensAt(stages), ages: [], groupByAge: svc.byAge(contest), total: 0, rows: [], me: null },
+    });
+  }
   const stageId = req.query.stage;
   const age = ageOf(req.query.age) || undefined;
   let rows;
@@ -236,7 +254,7 @@ router.get('/contests/:id/ranking', auth.optionalParticipant, catchAsync(async (
     .filter(Boolean).sort((a, b) => a - b);
   const meId = req.participant ? String(req.participant._id) : null;
   // Ачык рейтингде: фамилиянын биринчи тамгасы гана, телефон/ID жок
-  const mapped = rows.map(({ participant, name, shortName, ...r }) => ({
+  const mapped = rows.map(({ participant, name, shortName, byStage, ...r }) => ({
     ...r,
     name: shortName,
     me: meId !== null && String(participant) === meId,
@@ -292,11 +310,32 @@ router.get('/cabinet', auth.requireParticipant, catchAsync(async (req, res) => {
 }));
 
 // ---------- Тыйын рейтинги (бардык мелдештер боюнча) ----------
+// Бүткөн мелдештердин тыйындары гана саналат: иштеп жаткан мелдештин тыйыны ал бүткөндө кошулат,
+// ошондуктан мелдеш жүрүп жатканда бул рейтингден да эч ким өз ордун биле албайт.
+// Админ кол менен берген тыйындар дароо саналат. Баланын өз балансы (кабинетте) ар дайым толук.
+const finishedContestIds = async () => {
+  const contests = await Contest.find({ status: { $in: ['published', 'archived'] } }).select('_id status').lean();
+  const stages = await Stage.find({ contest: { $in: contests.map((c) => c._id) }, published: true }).select('contest startsAt endsAt').lean();
+  return contests
+    .filter((c) => contestFinished(c, stages.filter((s) => String(s.contest) === String(c._id))))
+    .map((c) => c._id);
+};
+
 // Тыйыны бар балдар, көбү жогоруда. Тыйыны бирдей болсо — орду да бирдей (1, 1, 3...)
 router.get('/ratings/coins', auth.optionalParticipant, catchAsync(async (req, res) => {
   const age = ageOf(req.query.age);
-  const all = await Participant.find({ isActive: true, coins: { $gt: 0 } })
-    .select('firstName lastName birthDate coins').sort({ coins: -1, createdAt: 1 }).lean();
+  const finishedIds = await finishedContestIds();
+  const sums = await CoinTx.aggregate([
+    { $match: { $or: [{ kind: 'admin' }, { contest: { $in: finishedIds } }] } },
+    { $group: { _id: '$participant', coins: { $sum: '$amount' } } },
+    { $match: { coins: { $gt: 0 } } },
+  ]);
+  const coinsBy = new Map(sums.map((x) => [String(x._id), x.coins]));
+  const people = await Participant.find({ _id: { $in: sums.map((x) => x._id) }, isActive: true })
+    .select('firstName lastName birthDate createdAt').lean();
+  const all = people
+    .map((p) => ({ ...p, coins: coinsBy.get(String(p._id)) }))
+    .sort((x, y) => y.coins - x.coins || x.createdAt - y.createdAt);
   const withAge = all.map((p) => ({ ...p, age: svc.ageAt(p.birthDate) }));
   const ages = [...new Set(withAge.map((p) => p.age).filter(Boolean))].sort((a, b) => a - b);
   const list = age ? withAge.filter((p) => p.age === age) : withAge;
@@ -352,6 +391,8 @@ const attemptView = async (attempt, stage, contest, lang) => {
     serverNow: new Date(),
   };
   if (attempt.status === 'finished') {
+    const stages = await svc.contestStages(contest._id);
+    const rankOpen = contestFinished(contest, stages);
     return {
       ...base,
       result: {
@@ -360,8 +401,10 @@ const attemptView = async (attempt, stage, contest, lang) => {
         correctCount: attempt.correctCount,
         total: attempt.questionIds.length,
         durationMs: attempt.durationMs,
-        ...(await svc.rankOf(attempt, contest)),
+        ...(rankOpen ? await svc.rankOf(attempt, contest) : {}),
       },
+      rankOpen,
+      rankingOpensAt: rankingOpensAt(stages),
       certificates: contest.certificates !== false,
       reviewOpen: svc.reviewOpen(stage, attempt),
       coins: await coinsOf(attempt),
@@ -502,7 +545,9 @@ router.get('/stages/:id/certificate', auth.requireParticipant, catchAsync(async 
   if (!attempt) return next(new AppError('not_found', 404));
   attempt = await svc.finalize(attempt, stage);
   const lang = langOf(req);
-  const { rank, rankAge } = await svc.rankOf(attempt, contest);
+  // Мелдеш бүтө элек болсо — орунсуз сертификат (топтогон тыйыны менен); бүткөндө — орду менен
+  const rankOpen = contestFinished(contest, await svc.contestStages(contest._id));
+  const { rank, rankAge } = rankOpen ? await svc.rankOf(attempt, contest) : { rank: null, rankAge: null };
   sendCertificate(res, {
     lang,
     name: svc.nameOf(req.participant),

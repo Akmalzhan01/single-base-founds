@@ -169,6 +169,7 @@ const contestRanking = async (contestId, stageIds, { age } = {}) => {
         durationMs: { $sum: '$durationMs' },
         stages: { $sum: 1 },
         age: { $last: '$age' },
+        byStage: { $push: { stage: '$stage', score: '$score', maxScore: '$maxScore' } },
       },
     },
     { $sort: { score: -1, durationMs: 1 } },
@@ -184,6 +185,8 @@ const contestRanking = async (contestId, stageIds, { age } = {}) => {
     maxScore: r.maxScore,
     durationMs: r.durationMs,
     stages: r.stages,
+    // Ар бир этапта канча тыйын алганы: { [stageId]: { score, maxScore } }
+    byStage: Object.fromEntries(r.byStage.map((x) => [String(x.stage), { score: x.score, maxScore: x.maxScore }])),
   }));
 };
 

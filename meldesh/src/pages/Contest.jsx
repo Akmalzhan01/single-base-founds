@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Cake, CircleCheck, Trophy, Users } from 'lucide-react';
+import { ArrowLeft, Cake, CircleCheck, Lock, Trophy, Users } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/auth';
@@ -12,11 +12,31 @@ import NotFound from './NotFound';
 import { CountdownPanel } from '../components/Countdown';
 import { Coin } from '../components/Coin';
 import { burst } from '../lib/motion';
+import { fmtShort } from '../lib/format';
 
 export function OverallCard({ c }) {
   const { t, lang } = useI18n();
   const o = c.overall;
   if (!o) return null;
+  // Мелдеш бүтө элек: орун жок, чогулган тыйындар гана
+  if (!o.rank) {
+    return (
+      <div className="rise panel flex flex-wrap items-center gap-4 border-felt bg-felt-tint/60 p-4 shadow-[0_5px_0_var(--color-felt-dark)]">
+        <span className="grid size-16 flex-none place-items-center rounded-full bg-sun shadow-[0_4px_0_var(--color-sun-dark)]">
+          <Coin className="size-10" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[14px] font-extrabold text-felt-ink">{t('contest.collected')}</p>
+          <p className="text-[1.5rem] font-black leading-tight text-pine tnum">{t('coins.n', { n: o.score })}</p>
+          {c.rankingOpensAt && (
+            <p className="mt-1 flex items-center gap-1.5 text-[15px] font-bold text-muted">
+              <Lock className="size-4 flex-none text-saffron-dark" aria-hidden />{t('rating.placeLater', { d: fmtShort(c.rankingOpensAt, lang) })}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="rise panel flex flex-wrap items-center gap-4 border-felt bg-felt-tint/60 p-4 shadow-[0_5px_0_var(--color-felt-dark)]">
       <span className="grid size-16 flex-none place-items-center rounded-full bg-sun text-2xl font-black text-pine shadow-[0_4px_0_var(--color-sun-dark)] tnum">
