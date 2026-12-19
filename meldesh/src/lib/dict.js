@@ -238,6 +238,8 @@ export const DICT = {
     'cabinet.save': 'Сактоо',
     'cabinet.saved': 'Сакталды!',
     'cabinet.open': 'Мелдешти ачуу',
+    'cabinet.progress': '{a}/{b} этап',
+    'cabinet.nextOpens': '{n}-этап ачылат: {d}',
 
     'common.loading': 'Жүктөлүүдө…',
     'common.retry': 'Кайра аракет кылуу',
@@ -506,6 +508,8 @@ export const DICT = {
     'cabinet.save': 'Сақлаш',
     'cabinet.saved': 'Сақланди!',
     'cabinet.open': 'Танловни очиш',
+    'cabinet.progress': '{a}/{b} босқич',
+    'cabinet.nextOpens': '{n}-босқич очилади: {d}',
 
     'common.loading': 'Юкланяпти…',
     'common.retry': 'Қайта уриниш',

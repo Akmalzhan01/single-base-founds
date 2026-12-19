@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { Award, Cake, ChevronDown, Crown, Download, Flag, Gift, ListChecks, LogOut, Medal, Phone, Settings, Trophy } from 'lucide-react';
+import { Award, Cake, Check, ChevronDown, ChevronRight, Clock, Crown, Download, Flag, Gift, ListChecks, Lock, LogOut, Medal, Phone, Settings, Trophy } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/auth';
@@ -8,10 +8,9 @@ import { useLoad } from '../lib/useLoad';
 import { fmtPhone, fmtShort } from '../lib/format';
 import { Coin } from '../components/Coin';
 import { ErrorBox, Field, FormError, Loading, PasswordInput, Spinner } from '../components/ui';
-import StageRoute from '../components/StageRoute';
 import BirthDatePicker from '../components/BirthDatePicker';
-import { OverallCard } from './Contest';
-import { CountdownChip } from '../components/Countdown';
+import { useOnChange } from '../components/Countdown';
+import { useNow } from '../lib/clock';
 import { useCountUp } from '../components/Celebrate';
 import { DiplomaThumb } from '../components/Diploma';
 
@@ -180,6 +179,111 @@ function Stat({ icon: Icon, value, label, tone }) {
   );
 }
 
+// Кабинеттеги кыска карта: этаптардын чекиттери, тыйындар жана кийинки кадам.
+// Толук карта мелдештин өз барагында.
+const DOT = {
+  done: 'bg-sun text-pine',
+  open: 'mini-dot-open bg-felt text-white',
+  locked: 'bg-line text-muted',
+};
+const dotTone = (s) => {
+  if (s.my?.state === 'done') return 'done';
+  if (s.phase === 'open' && (!s.my || s.my.state === 'available' || s.my.state === 'in_progress')) return 'open';
+  return 'locked';
+};
+
+function ContestMini({ c, onPhase }) {
+  const { t, to, lang } = useI18n();
+  const now = useNow();
+  const stages = c.stages;
+  // Этап ачылганда же жабылганда маалыматты жаңылайбыз
+  useOnChange(stages.map((s) => (now < new Date(s.startsAt) ? 0 : now < new Date(s.endsAt) ? 1 : 2)).join(''), onPhase);
+  const done = stages.filter((s) => s.my?.state === 'done').length;
+  const active = stages.find((s) => dotTone(s) === 'open' && s.my);
+  const next = stages.find((s) => s.phase === 'upcoming');
+  const o = c.overall;
+  const many = stages.length > 8;
+
+  let foot = null;
+  if (active) {
+    foot = (
+      <>
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block truncate font-extrabold">{t('stage.n', { n: active.order })}: {active.title}</span>
+          <span className="flex items-center gap-1 text-[13.5px] font-bold text-felt-ink tnum"><Clock className="size-3.5" aria-hidden />{t('map.until', { d: fmtShort(active.endsAt, lang) })}</span>
+        </span>
+        <Link to={to(`/stage/${active._id}`)} className="btn btn-sm btn-primary flex-none">
+          {t(active.my.state === 'in_progress' ? 'map.continue' : 'map.start')}
+        </Link>
+      </>
+    );
+  } else if (next) {
+    foot = (
+      <span className="flex min-w-0 items-center gap-1.5 font-bold text-muted tnum">
+        <Lock className="size-4 flex-none text-saffron-dark" aria-hidden />
+        <span className="truncate">{t('cabinet.nextOpens', { n: next.order, d: fmtShort(next.startsAt, lang) })}</span>
+      </span>
+    );
+  } else if (o?.rank) {
+    foot = (
+      <>
+        <span className="flex flex-1 items-center gap-1.5 font-extrabold">
+          <Crown className="size-5 flex-none text-saffron-dark" aria-hidden />
+          {o.rankAge ? t('contest.overallPlaceAge', { rank: o.rank, g: o.rankAge }) : t('contest.overallPlace', { rank: o.rank })}
+        </span>
+        <Link to={to(`/c/${c._id}/rating`)} className="btn btn-sm btn-ghost flex-none"><Trophy className="size-4 text-saffron-dark" aria-hidden />{t('contest.rating')}</Link>
+      </>
+    );
+  } else if (c.rankingOpensAt && stages.length) {
+    foot = (
+      <span className="flex min-w-0 items-center gap-1.5 font-bold text-muted tnum">
+        <Lock className="size-4 flex-none text-saffron-dark" aria-hidden />
+        <span className="truncate">{t('rating.placeLater', { d: fmtShort(c.rankingOpensAt, lang) })}</span>
+      </span>
+    );
+  }
+
+  return (
+    <article className="panel overflow-hidden">
+      <Link to={to(`/c/${c._id}`)} className="group flex items-center gap-3 p-4 text-ink no-underline transition-colors hover:bg-wool">
+        {c.image
+          ? <img src={c.image} alt="" className="size-12 flex-none rounded-2xl object-cover" />
+          : <span className="grid size-12 flex-none place-items-center rounded-2xl bg-felt-tint"><Flag className="size-6 text-felt" aria-hidden /></span>}
+        <div className="min-w-0 flex-1">
+          <h3 className="line-clamp-2 font-display text-[1.15rem] font-black leading-snug group-hover:text-felt-ink">{c.title}</h3>
+          <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+            {stages.length > 0 && (many ? (
+              <span className="h-2.5 w-24 overflow-hidden rounded-full bg-line" aria-hidden>
+                <span className="block h-full rounded-full bg-felt" style={{ width: `${(done / stages.length) * 100}%` }} />
+              </span>
+            ) : (
+              <ol className="flex items-center" aria-hidden>
+                {stages.map((s, i) => {
+                  const tone = dotTone(s);
+                  return (
+                    <li key={s._id} className="flex items-center">
+                      {i > 0 && <span className={`h-1 w-2 ${tone === 'done' ? 'bg-sun' : 'bg-line'}`} />}
+                      <span className={`grid size-6 place-items-center rounded-full ${DOT[tone]}`}>
+                        {tone === 'done' && <Check className="size-3.5" strokeWidth={4} />}
+                        {tone === 'locked' && <Lock className="size-3" strokeWidth={3} />}
+                        {tone === 'open' && <span className="size-2 rounded-full bg-white" />}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            ))}
+            <span className="text-[13.5px] font-extrabold text-muted tnum">{t('cabinet.progress', { a: done, b: stages.length })}</span>
+            <span className="inline-flex items-center gap-1 text-[14px] font-black text-pine tnum"><Coin className="size-4" />{o?.score ?? 0}</span>
+          </div>
+        </div>
+        <ChevronRight className="size-6 flex-none text-muted transition-transform group-hover:translate-x-0.5" aria-hidden />
+      </Link>
+      {foot && <div className="flex items-center gap-3 border-t-2 border-line bg-wool px-4 py-3 text-[15px]">{foot}</div>}
+    </article>
+  );
+}
+
 export default function Cabinet() {
   const { t, to, lang, errText } = useI18n();
   const { me, logout } = useAuth();
@@ -260,29 +364,8 @@ export default function Cabinet() {
             <Link to={to('/contests')} className="btn btn-primary">{t('cabinet.browse')}</Link>
           </div>
         )}
-        <div className="grid gap-5">
-          {contests.map((c) => (
-            <article key={c._id} className="panel overflow-hidden">
-              <header className="flex items-center gap-3 border-b-2 border-line bg-wool px-5 py-4">
-                {c.image
-                  ? <img src={c.image} alt="" className="size-12 flex-none rounded-2xl object-cover" />
-                  : <span className="grid size-12 flex-none place-items-center rounded-2xl bg-felt-tint"><Flag className="size-6 text-felt" aria-hidden /></span>}
-                <Link to={to(`/c/${c._id}`)} className="min-w-0 flex-1 font-display text-[1.25rem] font-black leading-snug text-ink no-underline hover:text-felt-ink">
-                  {c.title}
-                </Link>
-                <Link to={to(`/c/${c._id}/rating`)} className="btn btn-sm btn-ghost flex-none" aria-label={t('contest.rating')}>
-                  <Trophy className="size-4 text-saffron-dark" aria-hidden /><span className="max-sm:hidden">{t('contest.rating')}</span>
-                </Link>
-              </header>
-              <div className="p-5" style={{ '--map-bg': '#fff' }}>
-                {c.stages.length > 0 && <div className="mb-4"><CountdownChip times={c.stages} onChange={() => reload({ silent: true })} /></div>}
-                {c.overall && <div className="mb-4"><OverallCard c={c} /></div>}
-                {c.stages.length
-                  ? <StageRoute stages={c.stages} groupByAge={c.groupByAge} certificates={c.certificates} contest={c} />
-                  : <p className="text-muted">{t('contest.noStages')}</p>}
-              </div>
-            </article>
-          ))}
+        <div className="grid gap-3">
+          {contests.map((c) => <ContestMini key={c._id} c={c} onPhase={() => reload({ silent: true })} />)}
         </div>
       </section>
 

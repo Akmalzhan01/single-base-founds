@@ -427,3 +427,6 @@
   .podium-block, .podium-person, .podium-rays, .podium-twinkle, .crown-wobble,
   .map-node[data-tone="open"]::after, .map-bubble, .map-card, .map-node-in { animation: none !important; }
 }
+
+/* Кабинеттеги кыска картадагы ачык этаптын чекити */
+.mini-dot-open { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-felt) 25%, transparent); }

@@ -8,7 +8,7 @@ import { boing, burst } from '../lib/motion';
 const pad = (n) => String(n).padStart(2, '0');
 
 // Абал алмашканда (мисалы 11:30 болуп этап ачылганда) маалыматты кайра жүктөө үчүн
-function useOnChange(key, fn) {
+export function useOnChange(key, fn) {
   const prev = useRef(key);
   const cb = useRef(fn);
   cb.current = fn;
