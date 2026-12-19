@@ -274,11 +274,11 @@ export default function Cabinet() {
                   <Trophy className="size-4 text-saffron-dark" aria-hidden /><span className="max-sm:hidden">{t('contest.rating')}</span>
                 </Link>
               </header>
-              <div className="p-5">
+              <div className="p-5" style={{ '--map-bg': '#fff' }}>
                 {c.stages.length > 0 && <div className="mb-4"><CountdownChip times={c.stages} onChange={() => reload({ silent: true })} /></div>}
                 {c.overall && <div className="mb-4"><OverallCard c={c} /></div>}
                 {c.stages.length
-                  ? <StageRoute stages={c.stages} groupByAge={c.groupByAge} certificates={c.certificates} />
+                  ? <StageRoute stages={c.stages} groupByAge={c.groupByAge} certificates={c.certificates} contest={c} />
                   : <p className="text-muted">{t('contest.noStages')}</p>}
               </div>
             </article>

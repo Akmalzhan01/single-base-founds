@@ -134,32 +134,70 @@
 .rise-4 { animation-delay: .24s; }
 @keyframes rise { from { opacity: 0; transform: translateY(18px) scale(.98); } }
 
-/* ===== Кербен жолу — этаптар бекеттер катары ===== */
-.route { position: relative; }
-.route::before {
-  content: ""; position: absolute; left: 23px; top: 24px; bottom: 24px; width: 6px; border-radius: 6px;
-  background: repeating-linear-gradient(to bottom, #E7D3A8 0 12px, #F3E6C8 12px 20px);
+/* ===== Этаптардын картасы (Duolingo сыяктуу): бекеттер толкун жолдо ===== */
+.map { --amp: min(18vw, 96px); }
+/* Жол жазуулардын астынан өтпөсүн: жазуунун өз фону бар */
+.map-caption { background: var(--map-bg, var(--color-wool)); border-radius: 14px; padding: 2px 10px 4px; box-shadow: 0 0 0 4px var(--map-bg, var(--color-wool)); }
+.map-trail { fill: none; stroke: #E7D3A8; stroke-width: 11; stroke-linecap: round; stroke-dasharray: 0.5 21; }
+.map-trail-done { stroke: var(--color-felt); }
+.map-node-wrap { transform: translateX(calc(var(--k) * var(--amp))); }
+.map-node {
+  --face: #E3EBF0; --edge: #BFCFD9; --ink: #8DA3B1;
+  position: relative; display: grid; place-items: center; width: 78px; height: 72px; border-radius: 50%;
+  background: var(--face); color: var(--ink); box-shadow: 0 8px 0 var(--edge);
+  transition: transform .1s ease-out, box-shadow .1s ease-out; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-.route-stop { position: relative; display: grid; grid-template-columns: 52px 1fr; gap: .9rem; }
-.route-node {
-  position: relative; z-index: 1; width: 52px; height: 52px; border-radius: 999px;
-  display: grid; place-items: center; font-weight: 900; font-size: 1.2rem; font-variant-numeric: tabular-nums;
-  background: #fff; border: 3px solid var(--color-line); color: var(--color-muted);
+.map-node::before { /* жылтырак */
+  content: ""; position: absolute; top: 10px; left: 16px; width: 20px; height: 10px; border-radius: 50%;
+  background: rgba(255, 255, 255, .5); transform: rotate(-28deg); pointer-events: none;
 }
-.route-node[data-tone="done"] { background: var(--color-felt); border-color: var(--color-felt-dark); color: #fff; }
-.route-node[data-tone="open"] { background: var(--color-sun); border-color: var(--color-sun-dark); color: var(--color-pine); }
-.route-node[data-tone="open"]::after {
-  content: ""; position: absolute; inset: -9px; border-radius: inherit; border: 3px solid var(--color-sun);
-  animation: ping 2s ease-out infinite;
+.map-node:active { transform: translateY(6px); box-shadow: 0 2px 0 var(--edge); }
+.map-node[aria-expanded="true"] { box-shadow: 0 8px 0 var(--edge), 0 0 0 7px var(--color-wool), 0 0 0 11px var(--face); }
+.map-node[aria-expanded="true"]:active { box-shadow: 0 2px 0 var(--edge), 0 0 0 7px var(--color-wool), 0 0 0 11px var(--face); }
+.map-node[data-tone="done"] { --face: var(--color-sun); --edge: var(--color-sun-dark); --ink: #fff; }
+.map-node[data-tone="done"] svg { filter: drop-shadow(0 2px 0 rgba(160, 100, 0, .45)); }
+.map-node[data-tone="open"] { --face: var(--color-felt); --edge: var(--color-felt-dark); --ink: #fff; }
+.map-node[data-tone="open"]::after {
+  content: ""; position: absolute; inset: -8px -8px -14px; border-radius: 50%; border: 4px solid var(--color-felt);
+  animation: mapping 2.2s ease-out infinite; pointer-events: none;
 }
-@keyframes ping { from { opacity: .8; transform: scale(.85); } to { opacity: 0; transform: scale(1.3); } }
+.map-node[data-tone="missed"] { --face: #EEF3F6; --edge: #D3DEE5; --ink: #9DB0BC; }
+.map-trophy { width: 92px; height: 84px; }
+.map-node[data-tone="trophy"] { --face: var(--color-sun); --edge: var(--color-sun-dark); --ink: var(--color-pine); }
+.map-node[data-tone="trophy-locked"] { cursor: default; }
+.map-node[data-tone="trophy-locked"]:active { transform: none; box-shadow: 0 8px 0 var(--edge); }
+.map-node-in { animation: mapin .5s cubic-bezier(.3, 1.5, .5, 1) backwards; }
+@keyframes mapping { from { opacity: .7; transform: scale(.92); } to { opacity: 0; transform: scale(1.18); } }
+@keyframes mapin { from { opacity: 0; transform: scale(.4); } }
+
+/* "Башта!" — учурдагы бекеттин үстүндө секирип турат */
+.map-bubble {
+  position: absolute; bottom: calc(100% + 16px); left: 50%; translate: -50% 0; z-index: 3;
+  padding: 7px 14px; border-radius: 14px; background: #fff; border: 2px solid var(--color-line);
+  color: var(--color-felt-ink); font-weight: 900; font-size: 16px; line-height: 1.1; white-space: nowrap;
+  box-shadow: 0 3px 0 var(--color-line); animation: mapbubble 1.6s ease-in-out infinite;
+}
+.map-bubble::after {
+  content: ""; position: absolute; top: 100%; left: 50%; width: 13px; height: 13px; background: #fff;
+  border-right: 2px solid var(--color-line); border-bottom: 2px solid var(--color-line);
+  transform: translate(-50%, -6px) rotate(45deg);
+}
+@keyframes mapbubble { 50% { transform: translateY(-6px); } }
+
+/* Бекеттин маалыматы — астында, жебеси бекетти көрсөтөт */
+.map-card { z-index: 2; animation: mapcard .28s cubic-bezier(.3, 1.4, .5, 1); transform-origin: calc(50% + var(--k) * var(--amp)) 0; }
+@keyframes mapcard { from { opacity: 0; transform: scale(.92) translateY(-8px); } }
+.map-card-arrow {
+  position: absolute; top: -9px; left: calc(50% + var(--k) * var(--amp) - 8px); width: 16px; height: 16px;
+  background: #fff; border-left: 2px solid var(--color-line); border-top: 2px solid var(--color-line); transform: rotate(45deg);
+}
 
 /* Жолдогу төө: биринчи бекеттен учурдагы бекетке чейин басып барат */
-.route-camel {
-  position: absolute; left: -6px; top: 0; z-index: 2; width: 64px; pointer-events: none;
+.map-camel {
+  position: absolute; left: 0; top: 0; z-index: 1; width: 64px; pointer-events: none;
   transition: transform 1.6s cubic-bezier(.45, .05, .3, 1);
 }
-.route-camel[data-arrived="true"] .leg, .route-camel[data-arrived="true"] .bob { animation-play-state: paused; }
+.map-camel[data-arrived="true"] .leg, .map-camel[data-arrived="true"] .bob { animation-play-state: paused; }
 
 /* ===== Тест ===== */
 .option { transition: transform .12s ease-out, border-color .15s, background-color .15s; }
@@ -197,9 +235,9 @@
 .safe-bottom { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
 
 @media (prefers-reduced-motion: reduce) {
-  .cloud, .sun-rays, .caravan, .bob, .leg, .rise, .route-node[data-tone="open"]::after,
+  .cloud, .sun-rays, .caravan, .bob, .leg, .rise,
   .option[data-on="true"], .check-pop, .timer-urgent, .q-enter, .q-enter-back, .star { animation: none !important; }
-  .route-camel { transition: none; }
+  .map-camel { transition: none; }
   .confetti { display: none; }
   .btn { transition: none; }
 }
@@ -362,4 +400,30 @@
     border-radius: 2px; transform: translateY(-50%) rotate(45deg);
   }
   .howto-text { padding-top: 0; max-width: 16rem; }
+}
+
+/* ===== Рейтинг: подиум ===== */
+.podium-block {
+  background: linear-gradient(to bottom, var(--top) 0 12px, var(--face) 12px);
+  box-shadow: inset 0 -10px 0 rgba(0, 0, 0, .07), inset 4px 0 0 rgba(255, 255, 255, .25);
+  transform-origin: 50% 100%;
+  animation: podiumUp .65s cubic-bezier(.3, 1.35, .5, 1) both;
+}
+.podium-block::after { /* алдыңкы кыры */
+  content: ""; position: absolute; inset: auto 0 0; height: 6px; background: var(--edge); opacity: .55;
+}
+@keyframes podiumUp { from { transform: scaleY(0); } }
+.podium-person { animation: podiumDrop .6s cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes podiumDrop { from { opacity: 0; transform: translateY(-28px) scale(.6); } }
+.podium-rays {
+  background: repeating-conic-gradient(from 0deg, rgba(246, 185, 43, .2) 0 10deg, transparent 10deg 22deg);
+  -webkit-mask: radial-gradient(circle, #000 18%, transparent 62%); mask: radial-gradient(circle, #000 18%, transparent 62%);
+  animation: spin 50s linear infinite;
+}
+.podium-twinkle { animation: twinkle 1.8s ease-in-out infinite; }
+@keyframes twinkle { 0%, 100% { opacity: .25; transform: scale(.6) rotate(0); } 50% { opacity: 1; transform: scale(1.1) rotate(45deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .podium-block, .podium-person, .podium-rays, .podium-twinkle, .crown-wobble,
+  .map-node[data-tone="open"]::after, .map-bubble, .map-card, .map-node-in { animation: none !important; }
 }

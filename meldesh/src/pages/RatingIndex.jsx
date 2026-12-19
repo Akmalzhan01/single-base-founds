@@ -8,7 +8,7 @@ import { useLoad } from '../lib/useLoad';
 import { contestTone } from '../lib/contest';
 import { ErrorBox, Loading, Pill } from '../components/ui';
 import { Coin } from '../components/Coin';
-import { Chips, Row } from './Rating';
+import { Chips, Podium, Row } from './Rating';
 
 // Пастки менюдагы «Рейтинг»: башкысы — бардык мелдештер боюнча тыйын рейтинги,
 // астында ар бир мелдештин өз рейтинги
@@ -36,17 +36,20 @@ function CoinRating() {
           {data.me ? t('coins.yourPlace', { rank: data.me.rank, n: data.me.coins }) : t('coins.notYet')}
         </p>
       )}
-      <div className="panel mt-4 overflow-hidden">
-        {loading && !data && <Loading />}
-        {error && <div className="p-4"><ErrorBox text={errText(error)} onRetry={reload} retryLabel={t('common.retry')} /></div>}
-        {data && !rows.length && <p className="p-6 font-bold text-muted">{t('rating.empty')}</p>}
-        {rows.length > 0 && (
-          <ol className="divide-y-2 divide-line">
-            {rows.map((r, i) => <Row key={r.participant} r={r} i={i} t={t} showAge={age === 'all'} />)}
-          </ol>
-        )}
-        {data?.limited && <p className="border-t-2 border-line px-4 py-3 text-[14px] font-bold text-muted">{t('rating.limited', { n: rows.length })}</p>}
-      </div>
+      {rows.length > 0 && <div className="mt-5" key={`p-${age}`}><Podium rows={rows} t={t} showAge={age === 'all'} /></div>}
+      {(!data || !rows.length || rows.length > 3 || data.limited) && (
+        <div className="panel mt-4 overflow-hidden">
+          {loading && !data && <Loading />}
+          {error && <div className="p-4"><ErrorBox text={errText(error)} onRetry={reload} retryLabel={t('common.retry')} /></div>}
+          {data && !rows.length && <p className="p-6 font-bold text-muted">{t('rating.empty')}</p>}
+          {rows.length > 3 && (
+            <ol className="divide-y-2 divide-line">
+              {rows.slice(3).map((r, i) => <Row key={r.participant} r={r} i={i} t={t} showAge={age === 'all'} />)}
+            </ol>
+          )}
+          {data?.limited && <p className="border-t-2 border-line px-4 py-3 text-[14px] font-bold text-muted">{t('rating.limited', { n: rows.length })}</p>}
+        </div>
+      )}
     </section>
   );
 }

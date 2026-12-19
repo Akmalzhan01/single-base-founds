@@ -153,7 +153,7 @@ export default function Contest() {
         <p className="mt-1 font-bold text-muted">{t('contest.routeLead')}</p>
         <div className="mt-2">
           {c.stages.length
-            ? <StageRoute stages={c.stages} groupByAge={c.groupByAge} certificates={c.certificates} />
+            ? <StageRoute stages={c.stages} groupByAge={c.groupByAge} certificates={c.certificates} contest={c} />
             : <p className="mt-4 text-muted">{t('contest.noStages')}</p>}
         </div>
       </section>

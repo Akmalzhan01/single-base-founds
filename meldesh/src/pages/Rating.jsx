@@ -1,5 +1,5 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Crown, Lock } from 'lucide-react';
+import { ArrowLeft, Crown, Lock, Sparkle } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/auth';
@@ -33,6 +33,74 @@ export function Row({ r, showAge, t, i }) {
         {r.durationMs !== undefined && <span className="block text-[13px] font-bold text-muted">{fmtClock(r.durationMs)}</span>}
       </span>
     </li>
+  );
+}
+
+// ===== Подиум: 1–3-орундар =====
+// Ортодо — 1-орун (эң бийик, алтын), солдо — 2 (күмүш), оңдо — 3 (коло)
+const PLACE = {
+  1: { block: 'h-32 sm:h-36', face: '#F6B92B', top: '#FFD566', edge: '#D08F0B', ink: 'text-pine', ring: '#F6B92B', avatar: 'size-20 sm:size-24 text-2xl sm:text-3xl', delay: 0.45 },
+  2: { block: 'h-24 sm:h-28', face: '#C9D4DC', top: '#E4EBF0', edge: '#9DADB9', ink: 'text-ink', ring: '#B7C4CE', avatar: 'size-16 sm:size-20 text-xl sm:text-2xl', delay: 0.25 },
+  3: { block: 'h-16 sm:h-20', face: '#E8B48A', top: '#F5CFAE', edge: '#BF8557', ink: 'text-ink', ring: '#E0A77A', avatar: 'size-16 sm:size-20 text-xl sm:text-2xl', delay: 0.05 },
+};
+const AVATAR = ['#2F8FD8', '#009746', '#E2465A', '#7B5CD6', '#E07A1F'];
+const initialsOf = (name) => name.split(/\s+/).map((w) => w[0] || '').join('').slice(0, 2).toUpperCase();
+
+function PodiumSpot({ r, place, t, showAge }) {
+  const p = PLACE[place];
+  return (
+    <div className="flex min-w-0 flex-col items-center">
+      {r ? (
+        <div className="podium-person flex w-full min-w-0 flex-col items-center px-0.5" style={{ animationDelay: `${p.delay + 0.35}s` }}>
+          <div className="relative">
+            {place === 1 && (
+              <>
+                <Crown className="crown-wobble absolute -top-8 left-1/2 size-9 -translate-x-1/2 fill-sun text-sun-dark sm:-top-9 sm:size-10" aria-hidden />
+                <Sparkle className="podium-twinkle absolute -left-4 top-1 size-4 fill-sun text-sun" aria-hidden />
+                <Sparkle className="podium-twinkle absolute -right-5 top-6 size-5 fill-sun text-sun [animation-delay:.6s]" aria-hidden />
+                <Sparkle className="podium-twinkle absolute -left-2 bottom-0 size-3 fill-sun text-sun [animation-delay:1.1s]" aria-hidden />
+              </>
+            )}
+            <span
+              className={`grid place-items-center rounded-full font-display font-black text-white ${p.avatar}`}
+              style={{ background: AVATAR[(r.name.charCodeAt(0) || 0) % AVATAR.length], boxShadow: `0 0 0 4px #fff, 0 0 0 8px ${p.ring}, 0 6px 14px rgba(12,61,37,.18)` }}
+            >
+              {initialsOf(r.name)}
+            </span>
+            {r.me && (
+              <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-felt px-2 py-0.5 text-[12px] font-black text-white shadow-[0_2px_0_var(--color-felt-dark)]">{t('rating.you')}</span>
+            )}
+          </div>
+          <p className="mt-4 w-full truncate text-center text-[15px] font-black sm:text-[16px]">{r.name}</p>
+          {showAge && r.age && <p className="text-[12.5px] font-bold text-muted">{t('age.n', { n: r.age })}</p>}
+          <p className="mt-0.5 flex items-center gap-1 text-[17px] font-black text-pine tnum"><Coin className="size-5" />{r.score}</p>
+          {r.durationMs !== undefined && <p className="text-[12.5px] font-bold text-muted tnum">{fmtClock(r.durationMs)}</p>}
+        </div>
+      ) : <div className="h-10" aria-hidden />}
+      <div
+        className={`podium-block relative mt-2 grid w-full place-items-start justify-center rounded-t-[18px] pt-3 ${p.block} ${p.ink}`}
+        style={{ '--face': p.face, '--top': p.top, '--edge': p.edge, animationDelay: `${p.delay}s`, opacity: r ? 1 : 0.45 }}
+      >
+        <span className="font-display text-[2.6rem] leading-none font-black tnum sm:text-[3rem]">{r ? r.rank : place}</span>
+      </div>
+    </div>
+  );
+}
+
+// rows — рейтингдин алгачкы саптары; алгачкы үчөө подиумга чыгат
+export function Podium({ rows, t, showAge }) {
+  const top = rows.slice(0, 3);
+  if (!top.length) return null;
+  return (
+    <div className="podium-stage relative overflow-hidden rounded-[28px] bg-gradient-to-b from-sky-tint to-white px-3 pt-14 sm:px-6" aria-label={t('rating.podium')}>
+      <div className="podium-rays pointer-events-none absolute left-1/2 top-[-40%] size-[34rem] -translate-x-1/2" aria-hidden />
+      <ol className="relative grid grid-cols-3 items-end gap-2 sm:gap-3">
+        {[[top[1], 2], [top[0], 1], [top[2], 3]].map(([r, place]) => (
+          <li key={place} className="min-w-0"><PodiumSpot r={r} place={place} t={t} showAge={showAge} /></li>
+        ))}
+      </ol>
+      <div className="relative -mx-3 h-3 bg-[#E2D2B0] sm:-mx-6" aria-hidden />
+    </div>
   );
 }
 
@@ -128,16 +196,21 @@ export default function Rating() {
         </p>
       )}
 
+      {data && data.rows.length > 0 && (
+        <div className="mt-5" key={`p-${tab}-${age}`}><Podium rows={data.rows} t={t} showAge={age === 'all'} /></div>
+      )}
+      {(!data || !data.rows.length || data.rows.length > 3) && (
       <div className="panel mt-4 overflow-hidden">
         {ranking.loading && !data && <Loading />}
         {ranking.error && <div className="p-4"><ErrorBox text={errText(ranking.error)} onRetry={ranking.reload} retryLabel={t('common.retry')} /></div>}
         {data && !data.rows.length && <p className="p-6 font-bold text-muted">{t('rating.empty')}</p>}
-        {data && data.rows.length > 0 && (
+        {data && data.rows.length > 3 && (
           <ol className="divide-y-2 divide-line" key={`${tab}-${age}`}>
-            {data.rows.map((r, i) => <Row key={`${r.rank}-${r.name}`} r={r} i={i} t={t} showAge={age === 'all'} />)}
+            {data.rows.slice(3).map((r, i) => <Row key={`${r.rank}-${r.name}`} r={r} i={i} t={t} showAge={age === 'all'} />)}
           </ol>
         )}
       </div>
+      )}
       {data && !meVisible && data.me && (
         <ol className="panel mt-3 overflow-hidden"><Row r={data.me} i={0} t={t} showAge={age === 'all'} /></ol>
       )}
