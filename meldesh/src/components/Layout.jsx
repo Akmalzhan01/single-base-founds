@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Crown, House, Trophy, UserRound } from 'lucide-react';
+import { Crown, House, Palette, Trophy, UserRound } from 'lucide-react';
 import { LANGS, LANG_NAMES, useI18n } from '../lib/i18n';
 import { useAuth } from '../lib/auth';
 import { CoinChip } from './Coin';
@@ -51,6 +51,7 @@ function useSections() {
   return [
     { to: to('/'), label: t('nav.home'), icon: House, end: true },
     { to: to('/contests'), label: t('nav.contests'), icon: Trophy, also: /\/c\/[^/]+$/ },
+    { to: to('/zukko'), label: t('nav.zukko'), icon: Palette },
     { to: to('/rating'), label: t('nav.rating'), icon: Crown, also: /\/c\/[^/]+\/rating$/ },
     { to: meTo, label: me ? t('nav.cabinet') : t('nav.login'), icon: UserRound, also: /\/(cabinet|login|register)$/ },
   ].map((s) => ({ ...s, extra: Boolean(s.also && s.also.test(pathname)) }));
@@ -63,7 +64,7 @@ function BottomNav() {
       aria-label="menu"
       className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
-      <ul className="mx-auto grid max-w-lg grid-cols-4">
+      <ul className="mx-auto grid max-w-lg grid-cols-5">
         {items.map((it) => (
           <li key={it.label}>
             <NavLink

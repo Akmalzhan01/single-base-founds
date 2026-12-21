@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { LayoutDashboard, LogOut, Menu, ShieldCheck, Trophy, UserRound, Users, X } from 'lucide-react';
+import { LayoutDashboard, LogOut, Menu, Palette, ShieldCheck, Trophy, UserRound, Users, X } from 'lucide-react';
 import { adminApi } from '../../lib/api';
 import { Loading } from '../../components/ui';
 import BrandMark from '../../components/BrandMark';
@@ -14,6 +14,7 @@ import ParticipantDetail from './ParticipantDetail';
 import AttemptDetail from './AttemptDetail';
 import Admins from './Admins';
 import AdminProfile from './AdminProfile';
+import { ZukkoIssueEdit, ZukkoIssues, ZukkoWorks } from './AdminZukko';
 
 const Ctx = createContext(null);
 export const useAdmin = () => useContext(Ctx);
@@ -22,6 +23,7 @@ const NAV = [
   { to: '/admin', end: true, label: 'Башкы бет', icon: LayoutDashboard },
   { to: '/admin/contests', label: 'Мелдештер', icon: Trophy },
   { to: '/admin/participants', label: 'Катышуучулар', icon: Users },
+  { to: '/admin/zukko', label: 'Зукко', icon: Palette },
   { to: '/admin/admins', label: 'Админдер', icon: ShieldCheck, owner: true },
   { to: '/admin/profile', label: 'Профиль', icon: UserRound },
 ];
@@ -131,6 +133,10 @@ export default function AdminApp() {
           <Route path="participants" element={<Participants />} />
           <Route path="participants/:id" element={<ParticipantDetail />} />
           <Route path="attempts/:id" element={<AttemptDetail />} />
+          <Route path="zukko" element={<ZukkoIssues />} />
+          <Route path="zukko/new" element={<ZukkoIssueEdit />} />
+          <Route path="zukko/works" element={<ZukkoWorks />} />
+          <Route path="zukko/:id" element={<ZukkoIssueEdit />} />
           <Route path="admins" element={admin.role === 'owner' ? <Admins /> : <Navigate to="/admin" replace />} />
           <Route path="profile" element={<AdminProfile />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />

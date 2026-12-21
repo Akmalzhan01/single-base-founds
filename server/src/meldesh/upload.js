@@ -19,15 +19,29 @@ const single = (req, res, next) => parser(req, res, (err) => {
   return next(err);
 });
 
-const toCloud = (file) => {
+// Бала жүктөгөн боёмо сүрөтү (Зукко): телефондон түз — 10 МБга чейин, HEIC да болот.
+// Каталар код менен (photo_too_big, photo_type) — сайт өз тилине которот
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
+const photoParser = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => (PHOTO_TYPES.includes(file.mimetype) ? cb(null, true) : cb(new AppError('photo_type', 400))),
+}).single('photo');
+const photo = (req, res, next) => photoParser(req, res, (err) => {
+  if (err?.code === 'LIMIT_FILE_SIZE') return next(new AppError('photo_too_big', 400));
+  if (err instanceof multer.MulterError) return next(new AppError('bad_request', 400));
+  return next(err);
+});
+
+const toCloud = (file, { folder = 'meldesh', width = 1400 } = {}) => {
   if (!process.env.CLOUDINARY_CLOUD_NAME) throw new AppError('Cloudinary жөндөлгөн эмес (CLOUDINARY_* .env)', 503);
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
-      { folder: 'meldesh', resource_type: 'image', transformation: [{ width: 1400, crop: 'limit', quality: 'auto', fetch_format: 'auto' }] },
+      { folder, resource_type: 'image', transformation: [{ width, crop: 'limit', quality: 'auto', fetch_format: 'auto' }] },
       (error, result) => (error ? reject(new AppError(`Жүктөлгөн жок: ${error.message}`, 502)) : resolve(result.secure_url))
     );
     stream.end(file.buffer);
   });
 };
 
-module.exports = { single, toCloud };
+module.exports = { single, photo, toCloud };

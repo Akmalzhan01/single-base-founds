@@ -14,6 +14,7 @@ import Cabinet from './pages/Cabinet';
 import Stage from './pages/Stage';
 import Review from './pages/Review';
 import NotFound from './pages/NotFound';
+import { ZukkoIssue, ZukkoList } from './pages/Zukko';
 
 const AdminApp = lazy(() => import('./pages/admin/AdminApp'));
 
@@ -34,6 +35,8 @@ function Site() {
             <Route key={p || 'ky'} path={p || '/'} element={<Layout />}>
               <Route index element={<Home />} />
               <Route path="contests" element={<Contests />} />
+              <Route path="zukko" element={<ZukkoList />} />
+              <Route path="zukko/:id" element={<ZukkoIssue />} />
               <Route path="rating" element={<RatingIndex />} />
               <Route path="c/:id" element={<Contest />} />
               <Route path="c/:id/rating" element={<Rating />} />

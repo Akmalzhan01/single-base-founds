@@ -21,6 +21,7 @@ if (mongoose.connection.readyState === 1) backfillCoins();
 else mongoose.connection.once('open', backfillCoins);
 
 const api = express.Router();
+api.use('/zukko', require('./zukko/routes')); // «Зукко» журналы (өзүнүн /admin бөлүгү менен)
 api.use('/admin', require('./adminRoutes'));
 api.use('/', require('./publicRoutes'));
 api.use((req, res) => res.status(404).json({ success: false, message: 'not_found' }));
