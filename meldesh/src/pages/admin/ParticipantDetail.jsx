@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { CalendarDays, Cake, ChevronRight, Clock, Phone } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { CalendarDays, Cake, ChevronRight, Clock, Phone, Trash2 } from 'lucide-react';
 import { adminApi } from '../../lib/api';
 import { useLoad } from '../../lib/useLoad';
 import { fmtClock, fmtDate, fmtDateTime, fmtPhone } from '../../lib/format';
 import { Coin } from '../../components/Coin';
 import { ErrorBox, Loading, Pill } from '../../components/ui';
 import { PageHead, PHASE, STATUS, Stat, errMsg } from './adminUi';
-import { CoinsModal, EditModal } from './Participants';
+import { CoinsModal, EditModal, removeParticipant } from './Participants';
 
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 
@@ -125,6 +125,7 @@ function CoinHistory({ id, version }) {
 
 export default function ParticipantDetail() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { data, error, reload } = useLoad(() => adminApi(`/participants/${id}/detail`).then((r) => r.data), [id]);
   const [modal, setModal] = useState(null);
   const [version, setVersion] = useState(0);
@@ -139,6 +140,9 @@ export default function ParticipantDetail() {
       <PageHead title={`${p.firstName} ${p.lastName}`} back="/admin/participants" backLabel="Катышуучулар">
         <button type="button" className="btn btn-ghost" onClick={() => setModal('edit')}>Өзгөртүү</button>
         <button type="button" className="btn btn-primary" onClick={() => setModal('coins')}><Coin className="size-5" />Тыйын берүү</button>
+        <button type="button" className="btn btn-danger" onClick={async () => { if (await removeParticipant(p)) navigate('/admin/participants', { replace: true }); }}>
+          <Trash2 className="size-4" aria-hidden />Өчүрүү
+        </button>
       </PageHead>
 
       <ul className="-mt-3 mb-6 flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-muted">

@@ -63,13 +63,17 @@ const contestSchema = new Schema({
   certificates: { type: Boolean, default: true },
 }, { timestamps: true });
 
+// Суроо жана жооптор эки тилде: text — кыргызча, textUz — өзбекча (кирилл).
+// Бирөө гана толтурулса, экинчи тилде да ошол көрсөтүлөт (бирөө милдеттүү — adminRoutes.stageIn)
 const optionSchema = new Schema({
-  text: { type: String, required: true, trim: true, maxlength: 1000 },
+  text: { type: String, trim: true, default: '', maxlength: 1000 },
+  textUz: { type: String, trim: true, default: '', maxlength: 1000 },
   correct: { type: Boolean, default: false },
 });
 
 const questionSchema = new Schema({
-  text: { type: String, required: true, trim: true, maxlength: 4000 },
+  text: { type: String, trim: true, default: '', maxlength: 4000 },
+  textUz: { type: String, trim: true, default: '', maxlength: 4000 },
   image: { type: String, trim: true, default: '' },
   points: { type: Number, default: 1, min: 0, max: 10000 }, // туура жооп үчүн тыйын (админ белгилейт)
   seconds: { type: Number, default: 0, min: 0, max: 600 }, // бул суроого убакыт (сек); 0 — этаптын жалпы убактысы

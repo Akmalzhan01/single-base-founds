@@ -7,6 +7,25 @@ import { Coin } from '../../components/Coin';
 import { ErrorBox, Field, FormError, Loading, Modal, Spinner } from '../../components/ui';
 import { PageHead, errMsg } from './adminUi';
 
+// Катышуучуну биротоло өчүрүү (эки жолу ырастоо). true — өчүрүлдү
+export async function removeParticipant(p) {
+  const name = `${p.firstName} ${p.lastName}`;
+  if (!window.confirm(`${name} биротоло өчүрүлсүнбү?\n\nАккаунту, мелдештерге катталуусу, тест жыйынтыктары, тыйындары жана Зуккодогу иштери өчөт. Рейтингдерден да чыгат. Кайра калыбына келбейт.`)) return false;
+  const typed = window.prompt(`Ырастоо үчүн катышуучунун атын жазыңыз: ${p.firstName}`);
+  if (typed === null) return false;
+  if (typed.trim().toLowerCase() !== String(p.firstName).trim().toLowerCase()) {
+    window.alert('Аты туура эмес жазылды. Өчүрүлгөн жок.');
+    return false;
+  }
+  try {
+    await adminApi(`/participants/${p._id}`, { method: 'DELETE' });
+    return true;
+  } catch (err) {
+    window.alert(errMsg(err));
+    return false;
+  }
+}
+
 export function EditModal({ p, onClose, onSaved }) {
   const [form, setForm] = useState({ firstName: p.firstName, lastName: p.lastName, phone: p.phone, birthDate: p.birthDate ? String(p.birthDate).slice(0, 10) : '', password: '' });
   const [busy, setBusy] = useState(false);
@@ -173,6 +192,9 @@ export default function Participants() {
                       <button type="button" className="mr-3 font-medium text-felt-ink hover:underline" onClick={() => setEditing(p)}>Өзгөртүү</button>
                       <button type="button" className={p.isActive ? 'text-danger hover:underline' : 'text-felt-ink hover:underline'} onClick={() => toggle(p)}>
                         {p.isActive ? 'Бөгөттөө' : 'Ачуу'}
+                      </button>
+                      <button type="button" className="ml-3 text-danger hover:underline" onClick={async () => { if (await removeParticipant(p)) reload({ silent: true }); }}>
+                        Өчүрүү
                       </button>
                     </td>
                   </tr>

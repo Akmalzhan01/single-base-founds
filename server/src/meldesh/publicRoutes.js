@@ -528,10 +528,11 @@ router.get('/stages/:id/review', auth.requireParticipant, catchAsync(async (req,
       questions: attempt.questionIds.map((qid) => byId.get(String(qid))).filter(Boolean).map((q) => ({
         _id: q._id,
         text: q.text,
+        textUz: q.textUz || '',
         image: q.image || '',
         points: q.points,
         chosen: chosen.get(String(q._id)) || null,
-        options: q.options.map((o) => ({ _id: o._id, text: o.text, correct: o.correct })),
+        options: q.options.map((o) => ({ _id: o._id, text: o.text, textUz: o.textUz || '', correct: o.correct })),
       })),
     },
   });

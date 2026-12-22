@@ -8,6 +8,7 @@ const auth = require('./auth');
 const svc = require('./service');
 const coins = require('./coins');
 const upload = require('./upload');
+const { ZukkoSubmission, ZukkoLike } = require('./zukko/models');
 
 const router = express.Router();
 const loginLimiter = auth.createLimiter({ max: 6, windowMs: 15 * 60 * 1000 });
@@ -341,9 +342,10 @@ const stageIn = (body, existing) => {
     const keepId = (id) => (id && known.has(String(id)) ? { _id: id } : {});
     data.questions = body.questions.slice(0, 500).map((q, i) => {
       const options = (Array.isArray(q.options) ? q.options : [])
-        .map((o) => ({ ...keepId(o._id), text: str(o.text, 1000), correct: Boolean(o.correct) }))
-        .filter((o) => o.text);
-      if (!str(q.text)) throw new AppError(`${i + 1}-суроонун тексти бош`, 400);
+        .map((o) => ({ ...keepId(o._id), text: str(o.text, 1000), textUz: str(o.textUz, 1000), correct: Boolean(o.correct) }))
+        .filter((o) => o.text || o.textUz);
+      // Кыргызча же өзбекча — бирөө милдеттүү (экинчиси бош болсо, ошол тилде да ушул көрсөтүлөт)
+      if (!str(q.text) && !str(q.textUz)) throw new AppError(`${i + 1}-суроонун тексти бош`, 400);
       if (options.length < 2) throw new AppError(`${i + 1}-суроодо кеминде 2 жооп болушу керек`, 400);
       if (options.length > 10) throw new AppError(`${i + 1}-суроодо 10дон ашык жооп`, 400);
       if (!options.some((o) => o.correct)) throw new AppError(`${i + 1}-суроодо туура жооп белгиленген эмес`, 400);
@@ -352,6 +354,7 @@ const stageIn = (body, existing) => {
       return {
         ...keepId(q._id),
         text: str(q.text, 4000),
+        textUz: str(q.textUz, 4000),
         image: imageUrl(q.image),
         points: Number.isFinite(points) ? Math.min(10000, Math.max(0, Math.round(points))) : 1,
         seconds: secs > 0 ? Math.min(600, Math.max(5, secs)) : 0, // 0 — этаптын жалпы убактысы
@@ -525,6 +528,45 @@ router.patch('/participants/:id', catchAsync(async (req, res, next) => {
   }
   await p.save();
   res.json({ success: true, data: p });
+}));
+
+// Катышуучуну биротоло өчүрүү: аккаунту, мелдештерге катталуусу, тест жыйынтыктары, тыйындары,
+// Зукко иштери (сүрөттөрү Cloudinary'ден да) жана койгон лайктары. Кайра калыбына келбейт.
+router.delete('/participants/:id', catchAsync(async (req, res) => {
+  const p = await byId(Participant, req.params.id);
+  const pid = p._id;
+  // Аккаунт биринчи өчөт — ушул учурдан тартып кире албайт жана жаңы жазуу кошо албайт
+  await p.deleteOne();
+
+  const [attempts, entries, txs] = await Promise.all([
+    Attempt.deleteMany({ participant: pid }),
+    Entry.deleteMany({ participant: pid }),
+    CoinTx.deleteMany({ participant: pid }),
+  ]);
+
+  // Зукко: башкалардын иштерине койгон лайктары — ал иштердин лайк саны азаят
+  const likes = await ZukkoLike.find({ participant: pid }).select('submission').lean();
+  if (likes.length) {
+    await ZukkoLike.deleteMany({ participant: pid });
+    const per = new Map();
+    for (const l of likes) per.set(String(l.submission), (per.get(String(l.submission)) || 0) + 1);
+    await ZukkoSubmission.bulkWrite([...per].map(([id, n]) => ({
+      updateOne: { filter: { _id: id }, update: { $inc: { likesCount: -n } }, timestamps: false },
+    })));
+    await ZukkoSubmission.updateMany({ _id: { $in: [...per.keys()] }, likesCount: { $lt: 0 } }, { $set: { likesCount: 0 } }, { timestamps: false });
+  }
+  // Өзүнүн иштери, аларга коюлган лайктар жана сүрөттөр
+  const subs = await ZukkoSubmission.find({ participant: pid }).select('photoUrl').lean();
+  if (subs.length) {
+    await ZukkoLike.deleteMany({ submission: { $in: subs.map((s) => s._id) } });
+    await ZukkoSubmission.deleteMany({ participant: pid });
+    subs.forEach((s) => s.photoUrl && upload.destroyCloud(s.photoUrl));
+  }
+
+  res.json({
+    success: true,
+    data: { attempts: attempts.deletedCount, entries: entries.deletedCount, coinTxs: txs.deletedCount, zukko: subs.length, likes: likes.length },
+  });
 }));
 
 router.post('/participants/:id/password', catchAsync(async (req, res, next) => {
@@ -702,6 +744,7 @@ router.get('/attempts/:id', catchAsync(async (req, res) => {
           n: i + 1,
           _id: q._id,
           text: q.text,
+          textUz: q.textUz || '',
           image: q.image || '',
           points: q.points,
           seconds: svc.secondsOf(stage, q),
@@ -709,7 +752,7 @@ router.get('/attempts/:id', catchAsync(async (req, res) => {
           right: isRight,
           chosen: ans ? String(ans.option) : null,
           atMs: ans?.at ? new Date(ans.at).getTime() - start : null,
-          options: q.options.map((o) => ({ _id: o._id, text: o.text, correct: o.correct })),
+          options: q.options.map((o) => ({ _id: o._id, text: o.text, textUz: o.textUz || '', correct: o.correct })),
         };
       }),
     },

@@ -17,7 +17,7 @@ function QuestionRow({ q }) {
   return (
     <li className={`panel overflow-hidden border-l-4 ${q.right ? 'border-l-felt' : answered ? 'border-l-danger' : 'border-l-line'}`}>
       <div className="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 pt-3">
-        <p className="min-w-0 flex-1 font-medium"><span className="text-muted tnum">{q.n}.</span> {q.text}</p>
+        <p className="min-w-0 flex-1 font-medium"><span className="text-muted tnum">{q.n}.</span> {q.text || q.textUz}</p>
         <span className={`inline-flex items-center gap-1 text-sm font-semibold tnum ${q.right ? 'text-felt-ink' : 'text-muted'}`}>
           +{q.earned}<Coin className="size-4" /><span className="font-normal text-muted">/ {q.points}</span>
         </span>
@@ -30,7 +30,7 @@ function QuestionRow({ q }) {
           return (
             <li key={o._id} className={`flex items-start gap-2 rounded-lg border px-2.5 py-1.5 text-sm ${tone}`}>
               <span className="font-semibold text-muted">{LETTERS[i]}</span>
-              <span className="min-w-0 flex-1">{o.text}</span>
+              <span className="min-w-0 flex-1">{o.text || o.textUz}</span>
               {mine && (o.correct
                 ? <Check className="size-4 flex-none text-felt-ink" strokeWidth={3} aria-label="Баланын жообу, туура" />
                 : <X className="size-4 flex-none text-danger" strokeWidth={3} aria-label="Баланын жообу, ката" />)}

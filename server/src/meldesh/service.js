@@ -173,10 +173,11 @@ const stepAttempt = async (attempt, stage, { question, option }, now = Date.now(
 const currentQuestion = (attempt, stage) => {
   const q = questionOf(stage, attempt.questionIds[attempt.current]);
   if (!q) return null;
-  const opts = q.options.map((o) => ({ _id: o._id, text: o.text }));
+  const opts = q.options.map((o) => ({ _id: o._id, text: o.text, textUz: o.textUz || '' }));
   return {
     _id: q._id,
     text: q.text,
+    textUz: q.textUz || '',
     image: q.image || '',
     points: q.points,
     seconds: secondsOf(stage, q),
@@ -351,10 +352,11 @@ const attemptQuestions = (attempt, stage) => {
     .map((qid) => byId.get(String(qid)))
     .filter(Boolean)
     .map((q) => {
-      const opts = q.options.map((o) => ({ _id: o._id, text: o.text }));
+      const opts = q.options.map((o) => ({ _id: o._id, text: o.text, textUz: o.textUz || '' }));
       return {
         _id: q._id,
         text: q.text,
+        textUz: q.textUz || '',
         image: q.image || '',
         points: q.points,
         options: stage.shuffleOptions ? shuffle(opts, attempt.seed ^ hash(String(q._id))) : opts,

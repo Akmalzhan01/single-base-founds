@@ -46,7 +46,10 @@ export function LangProvider({ children }) {
     navigate(path + search, { replace: true });
   }, [rest, search, navigate]);
 
-  const value = useMemo(() => ({ lang, t, to, errText, setLang, rest }), [lang, t, to, errText, setLang, rest]);
+  // Суроо/жооптун тексти: { text (кыргызча), textUz } — тандалган тилде, бош болсо экинчиси
+  const tx = useCallback((o) => (lang === 'uz' ? o?.textUz || o?.text : o?.text || o?.textUz) || '', [lang]);
+
+  const value = useMemo(() => ({ lang, t, tx, to, errText, setLang, rest }), [lang, t, tx, to, errText, setLang, rest]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

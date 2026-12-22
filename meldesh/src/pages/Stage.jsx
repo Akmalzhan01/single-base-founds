@@ -258,7 +258,7 @@ function TimerRing({ left, total }) {
 // Суроолор катуу ырааттуулукта: бирден чыгат, артка кайтуу жана суроо тандоо жок.
 // Ар бир суроонун өз убактысы бар — бүтсө, тандалган жооп (болсо) жөнөтүлүп, кийинкиге өтөт.
 function Quiz({ data: initial, onFinished }) {
-  const { t, to, lang } = useI18n();
+  const { t, tx, to, lang } = useI18n();
   const [d, setD] = useState(initial);
   const stageId = d.stage._id;
   const q = d.question;
@@ -384,7 +384,7 @@ function Quiz({ data: initial, onFinished }) {
           <fieldset key={q._id} className="q-enter" disabled={locked}>
             <legend className="w-full">
               <div className="flex items-start gap-4">
-                <span className="block min-w-0 flex-1 whitespace-pre-line text-[1.45rem] font-extrabold leading-snug">{q.text}</span>
+                <span className="block min-w-0 flex-1 whitespace-pre-line text-[1.45rem] font-extrabold leading-snug">{tx(q)}</span>
                 <TimerRing left={left} total={totalMs} />
               </div>
               {q.points > 0 && <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-sun-tint py-0.5 pr-3 pl-1 text-[15px] font-extrabold text-saffron-dark"><Coin className="size-5" />{t('quiz.points', { n: q.points })}</span>}
@@ -409,7 +409,7 @@ function Quiz({ data: initial, onFinished }) {
                     <span className={`grid size-10 flex-none place-items-center rounded-xl text-[1.1rem] font-black ${tile.chip}`}>
                       {on ? <Check className="check-pop size-6" strokeWidth={3.5} aria-hidden /> : letters[i]}
                     </span>
-                    <span className="whitespace-pre-line text-[1.1rem] font-bold leading-snug">{o.text}</span>
+                    <span className="whitespace-pre-line text-[1.1rem] font-bold leading-snug">{tx(o)}</span>
                   </label>
                 );
               })}

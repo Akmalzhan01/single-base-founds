@@ -10,7 +10,7 @@ import { QuestionImage } from './Stage';
 
 // Ар бир суроо: баланын жообу, туурабы-катабы жана туура жооп (Google Form'догудай)
 export function AnswerList({ questions }) {
-  const { t } = useI18n();
+  const { t, tx } = useI18n();
   return (
     <ol className="grid gap-4 text-left">
       {questions.map((q, i) => {
@@ -22,7 +22,7 @@ export function AnswerList({ questions }) {
           >
             <div className="flex items-start gap-3 p-4 pb-0">
               <p className="min-w-0 flex-1 whitespace-pre-line font-extrabold leading-snug">
-                <span className="text-muted tnum">{i + 1}. </span>{q.text}
+                <span className="text-muted tnum">{i + 1}. </span>{tx(q)}
               </p>
               <span
                 className={`flex flex-none items-center gap-1 rounded-full px-2.5 py-1 text-[14px] font-black tnum ${
@@ -52,7 +52,7 @@ export function AnswerList({ questions }) {
                       {mine && <span className={`size-3 rounded-full ${o.correct ? 'bg-felt' : 'bg-berry'}`} />}
                     </span>
                     <span className="min-w-0 flex-1 whitespace-pre-line">
-                      {o.text}
+                      {tx(o)}
                       {(o.correct || mine) && (
                         <span className={`block text-[13px] font-extrabold ${o.correct ? 'text-felt-ink' : 'text-berry-dark'}`}>
                           {[mine && t('review.yours'), o.correct && t('review.correct')].filter(Boolean).join(' · ')}

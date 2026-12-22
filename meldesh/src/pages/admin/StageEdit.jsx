@@ -10,14 +10,20 @@ import { AgeFilter, I18nField, ImageInput, PHASE, PageHead, Toggle, errMsg } fro
 
 let keySeq = 0;
 const newKey = () => `k${++keySeq}`;
-const blankQuestion = () => ({ key: newKey(), text: '', points: 1, options: [0, 1, 2, 3].map(() => ({ key: newKey(), text: '', correct: false })) });
+const blankQuestion = () => ({ key: newKey(), text: '', textUz: '', points: 1, options: [0, 1, 2, 3].map(() => ({ key: newKey(), text: '', textUz: '', correct: false })) });
+
+// Суроолор эки тилде: text — кыргызча, textUz — өзбекча. Админ тилди которуп, ошол тилдеги текстти жазат
+const QLANGS = [['text', 'Кыргызча'], ['textUz', 'Өзбекче']];
+const has = (v) => Boolean(String(v || '').trim());
+// Суроодо котормосу жетишпеген тил барбы (суроо же жооптордун бири)
+const missing = (q, field) => !has(q[field]) || q.options.some((o) => (has(o.text) || has(o.textUz)) && !has(o[field]));
 
 // Тексттен суроолорду импорттоо:
 //   Суроо (бир же бир нече сап)
 //   + туура жооп
 //   - туура эмес жооп
 // Суроолор бош сап менен бөлүнөт.
-export function parseBulk(text) {
+export function parseBulk(text, field = 'text') {
   const blocks = text.replace(/\r/g, '').split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
   const out = [];
   const errors = [];
@@ -27,8 +33,8 @@ export function parseBulk(text) {
     const options = [];
     for (const line of lines) {
       const m = line.match(/^([+*\-–])\s*(.+)$/);
-      if (m) options.push({ key: newKey(), text: m[2].trim(), correct: m[1] === '+' || m[1] === '*' });
-      else if (options.length) options[options.length - 1].text += ` ${line}`;
+      if (m) options.push({ key: newKey(), text: '', textUz: '', [field]: m[2].trim(), correct: m[1] === '+' || m[1] === '*' });
+      else if (options.length) options[options.length - 1][field] += ` ${line}`;
       else qLines.push(line);
     }
     const qText = qLines.join('\n').replace(/^\d+\s*[.)]\s*/, '');
@@ -36,7 +42,7 @@ export function parseBulk(text) {
       errors.push(`${i + 1}-блок: ${!qText ? 'суроо жок' : options.length < 2 ? 'жооптор аз' : 'туура жооп (+) белгиленген эмес'}`);
       return;
     }
-    out.push({ key: newKey(), text: qText, points: 1, options });
+    out.push({ key: newKey(), text: '', textUz: '', [field]: qText, points: 1, options });
   });
   return { questions: out, errors };
 }
@@ -58,13 +64,18 @@ const toServer = (f) => ({
 // Мүнөт:секунд — «1:30», «45 сек»
 const fmtSecs = (n) => (n >= 60 ? `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')} мүн` : `${n} сек`);
 
-function QuestionCard({ q, index, count, onChange, onRemove, onMove, defaultSeconds }) {
+function QuestionCard({ q, index, count, onChange, onRemove, onMove, defaultSeconds, field }) {
   const setOpt = (i, patch) => onChange({ ...q, options: q.options.map((o, j) => (j === i ? { ...o, ...patch } : o)) });
-  const noCorrect = q.options.length > 0 && !q.options.some((o) => o.correct && o.text.trim());
+  const noCorrect = q.options.length > 0 && !q.options.some((o) => o.correct && (has(o.text) || has(o.textUz)));
+  const other = field === 'text' ? 'textUz' : 'text';
+  // Бул тилде жазыла элек болсо — экинчи тилдеги текст үлгү катары көрүнөт
+  const hint = (o, fallback) => (has(o[other]) ? o[other] : fallback);
+  const gap = (has(q.text) || has(q.textUz)) && missing(q, field);
   return (
     <li className="panel p-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold tnum">{index + 1}.</span>
+        {gap && <span className="rounded-full bg-saffron-tint px-2 py-0.5 text-xs font-semibold text-saffron-dark">{field === 'text' ? 'Кыргызчасы толук эмес' : 'Өзбекчеси толук эмес'}</span>}
         <label className="ml-auto flex items-center gap-1.5 text-sm font-medium text-sky-dark" title="Бул суроого берилген убакыт. Бош калса — этаптын жалпы убактысы">
           <Timer className="size-5" aria-hidden />сек
           <input
@@ -84,8 +95,9 @@ function QuestionCard({ q, index, count, onChange, onRemove, onMove, defaultSeco
         <button type="button" className="grid size-9 place-items-center rounded-lg text-danger hover:bg-danger-tint" onClick={onRemove} aria-label="Суроону өчүрүү"><Trash2 className="size-4" /></button>
       </div>
       <textarea
-        className="input mt-3 min-h-20" placeholder="Суроонун тексти" value={q.text}
-        onChange={(e) => onChange({ ...q, text: e.target.value })}
+        className="input mt-3 min-h-20" placeholder={hint(q, 'Суроонун тексти')} value={q[field] || ''}
+        lang={field === 'text' ? 'ky' : 'uz'}
+        onChange={(e) => onChange({ ...q, [field]: e.target.value })}
       />
       <div className="mt-2">
         {q.image || q.showImage
@@ -98,7 +110,7 @@ function QuestionCard({ q, index, count, onChange, onRemove, onMove, defaultSeco
             <label className={`flex size-11 flex-none cursor-pointer items-center justify-center rounded-lg border ${o.correct ? 'border-felt-ink bg-felt-tint' : 'border-line bg-white'}`} title="Туура жооп">
               <input type="checkbox" className="size-5 accent-[#007A38]" checked={o.correct} onChange={(e) => setOpt(i, { correct: e.target.checked })} aria-label={`${i + 1}-жооп туура`} />
             </label>
-            <input className="input input-sm min-h-11" placeholder={`${i + 1}-жооп`} value={o.text} onChange={(e) => setOpt(i, { text: e.target.value })} />
+            <input className="input input-sm min-h-11" placeholder={hint(o, `${i + 1}-жооп`)} value={o[field] || ''} onChange={(e) => setOpt(i, { [field]: e.target.value })} />
             <button
               type="button" className="grid size-9 flex-none place-items-center rounded-lg text-muted hover:bg-wool disabled:opacity-30"
               disabled={q.options.length <= 2} onClick={() => onChange({ ...q, options: q.options.filter((_, j) => j !== i) })} aria-label="Жоопту өчүрүү"
@@ -110,7 +122,7 @@ function QuestionCard({ q, index, count, onChange, onRemove, onMove, defaultSeco
       </ul>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         {q.options.length < 10 && (
-          <button type="button" className="text-sm font-medium text-felt-ink hover:underline" onClick={() => onChange({ ...q, options: [...q.options, { key: newKey(), text: '', correct: false }] })}>
+          <button type="button" className="text-sm font-medium text-felt-ink hover:underline" onClick={() => onChange({ ...q, options: [...q.options, { key: newKey(), text: '', textUz: '', correct: false }] })}>
             + жооп кошуу
           </button>
         )}
@@ -120,13 +132,14 @@ function QuestionCard({ q, index, count, onChange, onRemove, onMove, defaultSeco
   );
 }
 
-function BulkImport({ open, onClose, onImport }) {
+function BulkImport({ open, onClose, onImport, field }) {
   const [text, setText] = useState('');
-  const parsed = useMemo(() => parseBulk(text), [text]);
+  const parsed = useMemo(() => parseBulk(text, field), [text, field]);
   return (
     <Modal open={open} onClose={onClose} title="Тексттен суроолорду кошуу" labelledBy="bulk-title">
       <p className="text-sm text-muted">
         Ар бир суроону бош сап менен бөлүңүз. Туура жоопту <b>+</b> менен, калгандарын <b>-</b> менен баштаңыз.
+        Суроолор <b>{field === 'text' ? 'кыргызча' : 'өзбекче'}</b> кошулат (тилди суроолордун үстүнөн алмаштырыңыз).
       </p>
       <pre className="mt-2 rounded-xl bg-wool p-3 text-xs leading-relaxed">{'Кыргызстандын борбору кайсы шаар?\n+ Бишкек\n- Ош\n- Нарын\n\nКийинки суроо…\n+ туура жооп\n- туура эмес'}</pre>
       <textarea className="input mt-3 min-h-48 font-mono text-sm" value={text} onChange={(e) => setText(e.target.value)} placeholder="Суроолорду ушул жерге чаптаңыз" />
@@ -252,6 +265,7 @@ export default function StageEdit() {
   const [msg, setMsg] = useState({ ok: '', err: '' });
   const [bulk, setBulk] = useState(false);
   const [tab, setTab] = useState('questions');
+  const [field, setField] = useState('text'); // суроолорду кайсы тилде түзөтүү
 
   useEffect(() => { if (data) { setForm(data); setDirty(false); } }, [data]);
   useEffect(() => {
@@ -377,6 +391,22 @@ export default function StageEdit() {
       {(isNew || tab === 'questions') && (
         <section className={isNew ? 'mt-8' : ''}>
           {isNew && <h2 className="mb-3 text-xl">Суроолор</h2>}
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <div className="flex rounded-xl border border-line bg-white p-1 text-sm font-semibold" role="group" aria-label="Суроолордун тили">
+              {QLANGS.map(([f, name]) => {
+                const left = form.questions.filter((q) => missing(q, f)).length;
+                return (
+                  <button
+                    key={f} type="button" onClick={() => setField(f)} aria-pressed={field === f}
+                    className={`min-h-9 rounded-lg px-3 ${field === f ? 'bg-pine text-white' : 'text-muted hover:text-ink'}`}
+                  >
+                    {name}{form.questions.length > 0 && (left ? ` (${left} жок)` : ' ✓')}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="text-sm text-muted">Бир тилде жок болсо, балага экинчи тилдегиси көрсөтүлөт. Туура жооп, тыйын жана убакыт эки тилге бирдей.</span>
+          </div>
           <p className="mb-3 text-sm text-muted tnum">{form.questions.length} суроо, баарына туура жооп берсе {maxScore} тыйын. Ар бир суроого канча тыйын берилерин өзүңүз белгилейсиз, рейтинг ушул тыйындар боюнча. Туура жоопту сол жактагы белги менен көрсөтүңүз.</p>
           <ol className="grid gap-3">
             {form.questions.map((q, i) => (
@@ -386,6 +416,7 @@ export default function StageEdit() {
                 onRemove={() => update({ questions: form.questions.filter((_, j) => j !== i) })}
                 onMove={(d) => moveQ(i, d)}
                 defaultSeconds={perQ}
+                field={field}
               />
             ))}
           </ol>
@@ -411,7 +442,7 @@ export default function StageEdit() {
         </div>
       </div>
 
-      <BulkImport open={bulk} onClose={() => setBulk(false)} onImport={(qs) => update({ questions: [...form.questions, ...qs] })} />
+      <BulkImport open={bulk} field={field} onClose={() => setBulk(false)} onImport={(qs) => update({ questions: [...form.questions, ...qs] })} />
     </form>
   );
 }
