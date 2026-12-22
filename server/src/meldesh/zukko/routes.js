@@ -192,11 +192,13 @@ router.post('/issues/:id/submit', auth.requireParticipant, upload.photo, catchAs
     // Бурчтардагы белгилер табылса — сүрөт тегизделип, барак боюнча кесилет
     let fixed = null;
     try {
-      fixed = await markers.processColoring(req.file.buffer);
+      fixed = await markers.processColoring(req.file.buffer, issue.number);
     } catch (err) {
       console.error('[zukko] markers:', err.message);
     }
     if (issue.markersRequired && !fixed?.ok) {
+      // Башка сандын боёмосу: «wrong_issue:4» — сайт номерди билдирүүгө коёт
+      if (fixed?.reason === 'wrong_issue') return next(new AppError(`wrong_issue:${fixed.otherIssue}`, 400));
       return next(new AppError(fixed?.reason === 'bad_image' ? 'photo_unreadable' : 'markers_not_found', 400));
     }
     const file = fixed?.ok ? { buffer: fixed.image } : req.file;
@@ -331,6 +333,36 @@ router.get('/issues/:id/leaders', catchAsync(async (req, res) => {
   const issue = await loadPublicIssue(req.params.id);
   res.json({ success: true, data: await leadersOf(issue) });
 }));
+
+// ---------- Бурчтагы белгилер (дизайнер үчүн) ----------
+// Ар бир сандын өз 4 белгиси бар. Жашыруун эмес — админкадан жөнөкөй шилтеме менен жүктөлөт.
+const POS = ['sol-ustu', 'ong-ustu', 'ong-asty', 'sol-asty'];
+const svgOut = (res, name, body) => {
+  res.set('Content-Type', 'image/svg+xml; charset=utf-8');
+  res.set('Content-Disposition', `attachment; filename="${name}"`);
+  res.set('Cache-Control', 'public, max-age=86400');
+  res.send(body);
+};
+const markerNo = (v) => {
+  const n = Math.floor(Number(v));
+  return n >= 1 && n <= 100000 ? n : null;
+};
+
+// Үлгү барак (A4): /markers/5.svg
+router.get('/markers/:n.svg', (req, res, next) => {
+  const n = markerNo(req.params.n);
+  if (!n) return next(new AppError('not_found', 404));
+  svgOut(res, `zukko-${n}-shablon-a4.svg`, markers.templateSvg(n));
+});
+
+// Бир белги: /markers/5/0.svg (0 — сол үстү, 1 — оң үстү, 2 — оң асты, 3 — сол асты)
+router.get('/markers/:n/:pos.svg', (req, res, next) => {
+  const n = markerNo(req.params.n);
+  const pos = Number(req.params.pos);
+  if (!n || ![0, 1, 2, 3].includes(pos)) return next(new AppError('not_found', 404));
+  const id = markers.idsForIssue(n)[pos];
+  svgOut(res, `zukko-${n}-belgi-${id}-${POS[pos]}.svg`, markers.markerFileSvg(id));
+});
 
 // ---------- Галерея жана лайктар ----------
 // Админ кабыл алган (accepted / featured) жана сүрөтү бар иштер гана.

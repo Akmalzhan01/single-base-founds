@@ -32,9 +32,13 @@ export function LangProvider({ children }) {
   // Ички шилтеме: to('/cabinet') → '/uz/cabinet'
   const to = useCallback((path) => (lang === 'ky' ? path : `/${lang}${path === '/' ? '' : path}`), [lang]);
 
+  // Сервердин коду «wrong_issue:4» болушу мүмкүн — «:» дан кийинкиси {n} ордуна коюлат
   const errText = useCallback((err) => {
-    const key = `err.${err?.message}`;
-    return DICT[lang][key] || DICT.ky[key] || err?.message || DICT[lang]['err.server'];
+    const [code, arg] = String(err?.message ?? '').split(':');
+    const key = `err.${code}`;
+    const s = DICT[lang][key] || DICT.ky[key];
+    if (s) return arg === undefined ? s : s.split('{n}').join(arg);
+    return err?.message || DICT[lang]['err.server'];
   }, [lang]);
 
   const setLang = useCallback((next) => {

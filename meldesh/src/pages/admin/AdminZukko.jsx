@@ -88,6 +88,28 @@ export function ZukkoIssues() {
 }
 
 // ---------- Санды түзүү / оңдоо ----------
+// Бурчтагы белгилер: ар бир сандын өз 4 белгиси (№1 — 10…13, №2 — 14…17 … 60 топтом, №61 кайра №1 сыяктуу).
+// Сервер SVG'ни өзү түзөт, дизайнер ушул сандыкын жүктөп алат.
+const MARKER_POS = ['сол үстү', 'оң үстү', 'оң асты', 'сол асты'];
+function MarkerLinks({ number }) {
+  const n = Math.floor(Number(number));
+  if (!(n >= 1)) return <p className="pl-8 text-sm text-muted">Белгилерди жүктөп алуу үчүн сандын номерин жазыңыз.</p>;
+  const base = 10 + ((n - 1) % 60) * 4;
+  const url = (p) => `/api/meldesh/zukko/markers/${n}${p}.svg`;
+  return (
+    <div className="grid gap-1 pl-8 text-sm">
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="text-muted">№{n} санынын белгилери (A4, белги 14 мм, четинен 8 мм):</span>
+        <a href={url('')} download className="inline-flex items-center gap-1 font-medium text-felt-ink"><Download className="size-4" aria-hidden />Үлгү барак</a>
+        {MARKER_POS.map((label, p) => (
+          <a key={p} href={url(`/${p}`)} download className="font-medium text-felt-ink">{base + p} ({label})</a>
+        ))}
+      </p>
+      <p className="text-muted">Ар бир сандын белгилери башка. Башка сандын боёмосу кабыл алынбайт — номерди туура жазыңыз.</p>
+    </div>
+  );
+}
+
 function TaskCard({ task, index, count, onChange, onRemove, onMove }) {
   const setOpt = (i, v) => onChange({ ...task, options: task.options.map((o, j) => (j === i ? v : o)) });
   const removeOpt = (i) => onChange({
@@ -297,13 +319,7 @@ export function ZukkoIssueEdit() {
               hint="Боёмо барагынын 4 бурчунда кара белгилер (ArUco) болсо, сайт сүрөттү өзү тегиздеп, барак боюнча кесет. Бул күйгүзүлсө — белгилери көрүнбөгөн сүрөт кабыл алынбайт. Белгилер жок барак үчүн күйгүзбөңүз."
               checked={Boolean(form.markersRequired)} onChange={(v) => update({ markersRequired: v })}
             />
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-8 text-sm">
-              <span className="text-muted">Дизайнер үчүн (A4, белги 14 мм, четинен 8 мм):</span>
-              <a href="/zukko-markers/zukko-a4-shablon.svg" download className="inline-flex items-center gap-1 font-medium text-felt-ink"><Download className="size-4" aria-hidden />Үлгү барак</a>
-              {[['10', 'chap-yuqori', 'сол үстү'], ['11', 'ong-yuqori', 'оң үстү'], ['12', 'ong-past', 'оң асты'], ['13', 'chap-past', 'сол асты']].map(([n, f, label]) => (
-                <a key={n} href={`/zukko-markers/aruco-${n}-${f}.svg`} download className="font-medium text-felt-ink">№{n} ({label})</a>
-              ))}
-            </p>
+            <MarkerLinks number={form.number} />
           </div>
         )}
       </section>
