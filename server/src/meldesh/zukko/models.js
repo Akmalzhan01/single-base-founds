@@ -7,11 +7,14 @@ const { ObjectId } = Schema.Types;
 // Сандын тапшырмасы:
 //  choice — варианттуу суроо, туура жообу бар (автоматтык текшерилет)
 //  text   — эркин жооп (админ текшерет)
+//  word   — сыр сөз (табышмак): бала сөздү жазат, сайт ошол замат текшерет, аракет саны чектелген
 const taskSchema = new Schema({
-  type: { type: String, enum: ['choice', 'text'], required: true },
+  type: { type: String, enum: ['choice', 'text', 'word'], required: true },
   question: { type: String, required: true, trim: true, maxlength: 2000 },
   options: [{ type: String, trim: true, maxlength: 500 }], // choice үчүн гана
   correctIndex: { type: Number, default: null }, // choice үчүн; null — админ текшерет
+  answer: { type: String, trim: true, default: '', maxlength: 200 }, // word: туура сөз (балага эч качан берилбейт)
+  maxAttempts: { type: Number, default: 5, min: 1, max: 20 }, // word: канча жолу аракет кылса болот
 });
 
 const issueSchema = new Schema({
@@ -25,6 +28,8 @@ const issueSchema = new Schema({
   tasks: [taskSchema],
   status: { type: String, enum: ['draft', 'published', 'closed'], default: 'draft' },
   deadline: { type: Date, default: null }, // ушул убакыттан кийин кабыл алуу жабык
+  // Боёмонун бурчтарындагы 4 белгини (ArUco) талап кылуу: белгисиз сүрөт кабыл алынбайт
+  markersRequired: { type: Boolean, default: false },
 }, { timestamps: true });
 issueSchema.index({ status: 1, number: -1 });
 
@@ -33,6 +38,8 @@ const answerSchema = new Schema({
   choiceIndex: { type: Number, default: null },
   text: { type: String, default: '', maxlength: 2000 },
   isCorrect: { type: Boolean, default: null }, // null — админ али текшере элек
+  correctAt: { type: Date, default: null }, // туура жооп качан берилди (ТОП-10 ушундан)
+  attempts: { type: Number, default: 0 }, // word: канча жолу аракет кылды
 }, { _id: false });
 
 const submissionSchema = new Schema({
@@ -49,6 +56,7 @@ const submissionSchema = new Schema({
 // Бир бала — бир санга бир иш (кайра жөнөтсө жаңыланат)
 submissionSchema.index({ issue: 1, participant: 1 }, { unique: true });
 submissionSchema.index({ issue: 1, status: 1, likesCount: -1 });
+submissionSchema.index({ issue: 1, 'answers.taskId': 1, 'answers.correctAt': 1 });
 
 // Бир катышуучу — бир ишке бир лайк
 const likeSchema = new Schema({

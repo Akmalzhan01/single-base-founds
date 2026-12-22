@@ -10,6 +10,7 @@ const AppError = require('../../utils/appError');
 const auth = require('../auth');
 const svc = require('../service');
 const upload = require('../upload');
+const markers = require('./markers');
 const { ZukkoIssue, ZukkoSubmission, ZukkoLike } = require('./models');
 
 const router = express.Router();
@@ -27,6 +28,11 @@ const imageUrl = (v) => { const u = str(v, 1000); return /^https?:\/\/[^\s"'<>]+
 const pageOf = (v) => Math.min(1000, Math.max(1, parseInt(v, 10) || 1));
 const isOpen = (i) => i.status === 'published' && (!i.deadline || new Date(i.deadline) > new Date());
 const shortName = (p) => (p ? String(p.firstName || '').trim().split(/\s+/)[0] : '');
+// Сыр сөздү салыштыруу: кичине тамга, ё→е, тамга жана сандан башкасы алынат.
+// «Билимдон!», «би-лим дон», «БИЛИМДОН» — баары бирдей
+const normWord = (v) => String(v ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]/gu, '');
+const isWordRight = (text, task) => Boolean(normWord(task.answer)) && normWord(text) === normWord(task.answer);
+const same = (a, b) => String(a) === String(b);
 
 // Катышуучуга: туура жооптор ЖОК
 const publicIssue = (i) => ({
@@ -40,26 +46,63 @@ const publicIssue = (i) => ({
   status: i.status,
   deadline: i.deadline,
   isOpen: isOpen(i),
-  tasks: i.tasks.map((t) => ({ _id: t._id, type: t.type, question: t.question, options: t.type === 'choice' ? t.options : [] })),
+  markersRequired: Boolean(i.markersRequired),
+  tasks: i.tasks.map((t) => ({
+    _id: t._id,
+    type: t.type,
+    question: t.question,
+    options: t.type === 'choice' ? t.options : [],
+    ...(t.type === 'word' ? { maxAttempts: t.maxAttempts || 5 } : {}), // туура сөз (answer) берилбейт
+  })),
 });
+
+// Сыр сөздү нечанчы болуп тапканы (четке кагылгандар эсепке кирбейт)
+const placeOf = async (issueId, taskId, at) => 1 + await ZukkoSubmission.countDocuments({
+  issue: issueId,
+  status: { $ne: 'rejected' },
+  answers: { $elemMatch: { taskId, isCorrect: true, correctAt: { $lt: at } } },
+});
+const wordPlaces = async (s, issue) => {
+  if (!s || s.status === 'rejected') return {};
+  const out = {};
+  for (const t of issue.tasks.filter((x) => x.type === 'word')) {
+    const a = s.answers.find((x) => same(x.taskId, t._id));
+    if (a?.isCorrect && a.correctAt) out[String(t._id)] = await placeOf(issue._id, t._id, a.correctAt);
+  }
+  return out;
+};
 
 // Баланын өз иши. Кабыл алуу ачык турганда туура/ката көрсөтүлбөйт (тандап-тандап табып албасын),
 // жабылгандан кийин — кайсы жооп туура болгону ачылат
-const myView = (s, issue) => {
+// Сыр сөз (word) — башкача: натыйжасы ошол замат айтылат, андыктан isCorrect жана калган аракеттер дайыма көрүнөт
+const myView = (s, issue, places = {}) => {
   if (!s) return null;
   const reveal = !isOpen(issue);
+  const words = new Map(issue.tasks.filter((t) => t.type === 'word').map((t) => [String(t._id), t]));
   return {
     _id: s._id,
     photoUrl: s.photoUrl,
     status: s.status,
     likesCount: s.likesCount || 0,
     updatedAt: s.updatedAt,
-    answers: s.answers.map((a) => ({
-      taskId: a.taskId,
-      choiceIndex: a.choiceIndex,
-      text: a.text,
-      ...(reveal ? { isCorrect: a.isCorrect } : {}),
-    })),
+    answers: s.answers.map((a) => {
+      const w = words.get(String(a.taskId));
+      if (w) {
+        return {
+          taskId: a.taskId,
+          text: a.isCorrect ? a.text : '',
+          isCorrect: a.isCorrect,
+          attemptsLeft: a.isCorrect ? 0 : Math.max(0, (w.maxAttempts || 5) - (a.attempts || 0)),
+          place: places[String(a.taskId)] || null,
+        };
+      }
+      return {
+        taskId: a.taskId,
+        choiceIndex: a.choiceIndex,
+        text: a.text,
+        ...(reveal ? { isCorrect: a.isCorrect } : {}),
+      };
+    }),
     ...(reveal ? {
       score: s.score,
       correct: Object.fromEntries(issue.tasks.filter((t) => t.type === 'choice' && t.correctIndex !== null).map((t) => [String(t._id), t.correctIndex])),
@@ -74,16 +117,23 @@ const loadPublicIssue = async (id) => {
   return issue;
 };
 
-// Баланын жоопторун тапшырмалар менен салыштырып тазалайт; choice — ошол замат текшерилет
-const cleanAnswers = (issue, raw) => {
+// Баланын жоопторун тапшырмалар менен салыштырып тазалайт; choice — ошол замат текшерилет.
+// Сыр сөз (word) бул жерде өткөрүлүп жиберилет — ал өзүнчө /word/:taskId аркылуу жөнөтүлөт.
+// correctAt: мурда да ушул эле туура жооп болсо — эски убакыт калат (кайра жөнөтүү ордун жылдырбайт)
+const cleanAnswers = (issue, raw, prev) => {
   const out = [];
+  const now = new Date();
   for (const task of issue.tasks) {
+    if (task.type === 'word') continue;
     const a = raw.find((x) => x && String(x.taskId) === String(task._id));
     if (!a) continue;
     if (task.type === 'choice') {
       const idx = Number.isInteger(a.choiceIndex) ? a.choiceIndex : null;
       if (idx === null || idx < 0 || idx >= task.options.length) continue;
-      out.push({ taskId: task._id, choiceIndex: idx, text: '', isCorrect: task.correctIndex === null ? null : idx === task.correctIndex });
+      const isCorrect = task.correctIndex === null ? null : idx === task.correctIndex;
+      const old = prev?.answers.find((x) => same(x.taskId, task._id));
+      const correctAt = isCorrect ? (old?.isCorrect && old.choiceIndex === idx && old.correctAt ? old.correctAt : now) : null;
+      out.push({ taskId: task._id, choiceIndex: idx, text: '', isCorrect, correctAt });
     } else {
       const text = str(a.text, 2000);
       if (text) out.push({ taskId: task._id, choiceIndex: null, text, isCorrect: null });
@@ -103,13 +153,13 @@ router.get('/issues', catchAsync(async (req, res) => {
 router.get('/issues/:id', auth.optionalParticipant, catchAsync(async (req, res) => {
   const issue = await loadPublicIssue(req.params.id);
   const mine = req.participant && (await ZukkoSubmission.findOne({ issue: issue._id, participant: req.participant._id }));
-  res.json({ success: true, data: { ...publicIssue(issue), my: myView(mine, issue) } });
+  res.json({ success: true, data: { ...publicIssue(issue), my: myView(mine, issue, await wordPlaces(mine, issue)) } });
 }));
 
 router.get('/issues/:id/my', auth.requireParticipant, catchAsync(async (req, res) => {
   const issue = await loadPublicIssue(req.params.id);
   const mine = await ZukkoSubmission.findOne({ issue: issue._id, participant: req.participant._id });
-  res.json({ success: true, data: myView(mine, issue) });
+  res.json({ success: true, data: myView(mine, issue, await wordPlaces(mine, issue)) });
 }));
 
 // Ишти жөнөтүү же жаңылоо. multipart: photo (файл, милдеттүү эмес), answers (JSON: [{taskId, choiceIndex, text}])
@@ -124,19 +174,33 @@ router.post('/issues/:id/submit', auth.requireParticipant, upload.photo, catchAs
   } catch {
     return next(new AppError('bad_request', 400));
   }
-  const answers = cleanAnswers(issue, Array.isArray(raw) ? raw : []);
   const pid = req.participant._id;
   const prev = await ZukkoSubmission.findOne({ issue: issue._id, participant: pid });
+  const answers = cleanAnswers(issue, Array.isArray(raw) ? raw : [], prev);
   if (!req.file && !answers.length && !prev) return next(new AppError('zukko_empty', 400));
 
   const key = String(pid);
   if (submitLimiter.blocked(key)) return next(new AppError('zukko_too_many', 429));
   submitLimiter.hit(key);
 
-  const set = { status: 'new', answers: answers.length || !prev ? answers : prev.answers };
+  // Сыр сөздөрдүн жооптору сакталат (алар бул жерден өзгөрбөйт)
+  const wordIds = new Set(issue.tasks.filter((t) => t.type === 'word').map((t) => String(t._id)));
+  const keptWords = (prev?.answers || []).filter((a) => wordIds.has(String(a.taskId)));
+  const set = { status: 'new', answers: answers.length || !prev ? [...answers, ...keptWords] : prev.answers };
   set.score = scoreOf(set.answers);
   if (req.file) {
-    set.photoUrl = await upload.toCloud(req.file, { folder: 'meldesh/zukko', width: 1600 });
+    // Бурчтардагы белгилер табылса — сүрөт тегизделип, барак боюнча кесилет
+    let fixed = null;
+    try {
+      fixed = await markers.processColoring(req.file.buffer);
+    } catch (err) {
+      console.error('[zukko] markers:', err.message);
+    }
+    if (issue.markersRequired && !fixed?.ok) {
+      return next(new AppError(fixed?.reason === 'bad_image' ? 'photo_unreadable' : 'markers_not_found', 400));
+    }
+    const file = fixed?.ok ? { buffer: fixed.image } : req.file;
+    set.photoUrl = await upload.toCloud(file, { folder: 'meldesh/zukko', width: 1600 });
     // Жаңы сүрөт — эски сүрөттүн лайктары кетет
     if (prev) {
       await ZukkoLike.deleteMany({ submission: prev._id });
@@ -155,7 +219,117 @@ router.post('/issues/:id/submit', auth.requireParticipant, upload.photo, catchAs
     if (err.code !== 11000) throw err;
     sub = await save(); // эки жолу басылса — экинчиси бар ишти жаңылайт
   }
-  res.json({ success: true, data: myView(sub, issue) });
+  // Эски сүрөт Cloudinary'де калбасын
+  if (set.photoUrl && prev?.photoUrl && prev.photoUrl !== set.photoUrl) upload.destroyCloud(prev.photoUrl);
+  res.json({ success: true, data: myView(sub, issue, await wordPlaces(sub, issue)) });
+}));
+
+// Сыр сөздү текшерүү: { text } → { correct, attemptsLeft, place }
+//  Туура — жооп бекитилет, кайра жөнөтүүгө болбойт; ката — калган аракеттер саны.
+//  Аракет атомардык эсептелет: бир убакта көп суроо жөнөтүп чектөөнү айланып өтүүгө болбойт.
+router.post('/issues/:id/word/:taskId', auth.requireParticipant, catchAsync(async (req, res, next) => {
+  const issue = await loadPublicIssue(req.params.id);
+  if (!isOpen(issue)) return next(new AppError('zukko_closed', 400));
+  const task = issue.tasks.find((t) => t.type === 'word' && same(t._id, req.params.taskId));
+  if (!task) return next(new AppError('not_found', 404));
+  const text = str(req.body?.text, 200);
+  if (!normWord(text)) return next(new AppError('zukko_word_empty', 400));
+  const pid = req.participant._id;
+  const max = task.maxAttempts || 5;
+
+  const ensure = () => ZukkoSubmission.findOneAndUpdate(
+    { issue: issue._id, participant: pid },
+    { $setOnInsert: { issue: issue._id, participant: pid, answers: [], status: 'new' } },
+    { new: true, upsert: true },
+  );
+  let sub;
+  try {
+    sub = await ensure();
+  } catch (err) {
+    if (err.code !== 11000) throw err;
+    sub = await ensure();
+  }
+  await ZukkoSubmission.updateOne(
+    { _id: sub._id, 'answers.taskId': { $ne: task._id } },
+    { $push: { answers: { taskId: task._id, choiceIndex: null, text: '', isCorrect: null, correctAt: null, attempts: 0 } } },
+    { timestamps: false },
+  );
+  const took = await ZukkoSubmission.findOneAndUpdate(
+    { _id: sub._id, answers: { $elemMatch: { taskId: task._id, attempts: { $lt: max }, isCorrect: { $ne: true } } } },
+    { $inc: { 'answers.$.attempts': 1 } },
+    { new: true, timestamps: false },
+  );
+  if (!took) {
+    const cur = await ZukkoSubmission.findById(sub._id).lean();
+    const a = cur?.answers.find((x) => same(x.taskId, task._id));
+    return next(new AppError(a?.isCorrect ? 'zukko_word_solved' : 'zukko_no_attempts', 400));
+  }
+  const used = took.answers.find((x) => same(x.taskId, task._id)).attempts;
+  const correct = isWordRight(text, task);
+  const at = new Date();
+  await ZukkoSubmission.updateOne(
+    { _id: sub._id, answers: { $elemMatch: { taskId: task._id, isCorrect: { $ne: true } } } },
+    { $set: { 'answers.$.text': text, 'answers.$.isCorrect': correct, 'answers.$.correctAt': correct ? at : null } },
+    { timestamps: false },
+  );
+  const fresh = await ZukkoSubmission.findById(sub._id);
+  const score = scoreOf(fresh.answers);
+  if (score !== fresh.score) await ZukkoSubmission.updateOne({ _id: sub._id }, { $set: { score } }, { timestamps: false });
+  const mine = fresh.answers.find((x) => same(x.taskId, task._id));
+  res.json({
+    success: true,
+    data: {
+      correct,
+      attemptsLeft: correct ? 0 : Math.max(0, max - used),
+      place: correct && mine?.correctAt && fresh.status !== 'rejected' ? await placeOf(issue._id, task._id, mine.correctAt) : null,
+    },
+  });
+}));
+
+// ---------- Жеңүүчүлөр ----------
+// ТОП-10: ар бир сыр сөздү биринчи тапкан 10 бала (четке кагылгандан башкасы), тапкан убакыт боюнча.
+// ТОП-3: эң көп лайк алган кабыл алынган боёмолор; бирдей болсо — ким мурда жөнөткөн.
+// full — админ үчүн: толук аты, телефону жана туура сөз (жеңүүчүлөр менен байланышуу үчүн)
+const PERSON = 'firstName lastName phone birthDate';
+const person = (p, full) => ({
+  name: shortName(p),
+  age: svc.ageAt(p?.birthDate),
+  ...(full ? { fullName: svc.nameOf(p), phone: p?.phone || '' } : {}),
+});
+const leadersOf = async (issue, full = false) => {
+  const word = await Promise.all(issue.tasks.filter((t) => t.type === 'word').map(async (t) => {
+    const match = { issue: issue._id, status: { $ne: 'rejected' }, answers: { $elemMatch: { taskId: t._id, isCorrect: true, correctAt: { $ne: null } } } };
+    const [totalCorrect, rows] = await Promise.all([
+      ZukkoSubmission.countDocuments(match),
+      ZukkoSubmission.aggregate([
+        { $match: match },
+        { $unwind: '$answers' },
+        { $match: { 'answers.taskId': t._id, 'answers.isCorrect': true } },
+        { $sort: { 'answers.correctAt': 1, _id: 1 } },
+        { $limit: 10 },
+        { $project: { participant: 1, at: '$answers.correctAt' } },
+      ]),
+    ]);
+    await ZukkoSubmission.populate(rows, { path: 'participant', select: PERSON });
+    return {
+      taskId: t._id,
+      question: t.question,
+      totalCorrect,
+      ...(full ? { answer: t.answer } : {}),
+      top: rows.map((r, i) => ({ place: i + 1, at: r.at, ...person(r.participant, full), ...(full ? { submissionId: r._id } : {}) })),
+    };
+  }));
+  const liked = await ZukkoSubmission.find({ issue: issue._id, status: { $in: VISIBLE }, photoUrl: { $ne: '' }, likesCount: { $gt: 0 } })
+    .sort({ likesCount: -1, updatedAt: 1, _id: 1 }).limit(3).populate('participant', PERSON).lean();
+  return {
+    word,
+    likes: liked.map((s, i) => ({ place: i + 1, photoUrl: s.photoUrl, likesCount: s.likesCount, submissionId: s._id, ...person(s.participant, full) })),
+  };
+};
+
+router.get('/issues/:id/leaders', catchAsync(async (req, res) => {
+  const issue = await loadPublicIssue(req.params.id);
+  res.json({ success: true, data: await leadersOf(issue) });
 }));
 
 // ---------- Галерея жана лайктар ----------
@@ -251,10 +425,16 @@ const issueIn = (body, existing) => {
   }
   const known = new Set((existing?.tasks || []).map((t) => String(t._id)));
   const tasks = (Array.isArray(body.tasks) ? body.tasks : []).slice(0, 100).map((t, i) => {
-    const type = t.type === 'text' ? 'text' : 'choice';
+    const type = ['text', 'word'].includes(t.type) ? t.type : 'choice';
     const question = str(t.question, 2000);
     if (!question) throw new AppError(`${i + 1}-тапшырманын суроосу бош`, 400);
-    const out = { ...(t._id && known.has(String(t._id)) ? { _id: t._id } : {}), type, question, options: [], correctIndex: null };
+    const out = { ...(t._id && known.has(String(t._id)) ? { _id: t._id } : {}), type, question, options: [], correctIndex: null, answer: '', maxAttempts: 5 };
+    if (type === 'word') {
+      out.answer = str(t.answer, 200);
+      if (!normWord(out.answer)) throw new AppError(`${i + 1}-тапшырмада туура сөздү жазыңыз`, 400);
+      const n = Math.floor(Number(t.maxAttempts));
+      out.maxAttempts = n >= 1 && n <= 20 ? n : 5;
+    }
     if (type === 'choice') {
       out.options = (Array.isArray(t.options) ? t.options : []).map((o) => str(o, 500)).filter(Boolean);
       if (out.options.length < 2) throw new AppError(`${i + 1}-тапшырмада кеминде 2 вариант болушу керек`, 400);
@@ -273,11 +453,13 @@ const issueIn = (body, existing) => {
     coloringEnabled: body.coloringEnabled !== false,
     status: ['draft', 'published', 'closed'].includes(body.status) ? body.status : 'draft',
     deadline,
+    markersRequired: body.markersRequired === true,
     tasks,
   };
 };
 
-// Туура жооп өзгөрсө — бул сандын бардык иштеринин варианттуу жооптору кайра текшерилет
+// Туура жооп (вариант же сыр сөз) өзгөрсө — бул сандын бардык иштери кайра текшерилет.
+// Мурда да туура болгон жооптун убактысы (correctAt) өзгөрбөйт — ТОП-10дагы орун сакталат
 const rescore = async (issue) => {
   const byTask = new Map(issue.tasks.map((t) => [String(t._id), t]));
   const subs = await ZukkoSubmission.find({ issue: issue._id });
@@ -286,9 +468,13 @@ const rescore = async (issue) => {
     s.answers = s.answers.filter((a) => byTask.has(String(a.taskId))); // өчүрүлгөн тапшырманын жообу кетет
     for (const a of s.answers) {
       const t = byTask.get(String(a.taskId));
-      if (t.type !== 'choice') continue;
-      const v = t.correctIndex === null ? null : a.choiceIndex === t.correctIndex;
-      if (a.isCorrect !== v) { a.isCorrect = v; changed = true; }
+      let v;
+      if (t.type === 'choice') v = t.correctIndex === null ? null : a.choiceIndex === t.correctIndex;
+      else if (t.type === 'word') v = a.text ? isWordRight(a.text, t) : a.isCorrect;
+      else continue;
+      // Ката болуп калса да убактысы сакталат: туура жооп кайра калыбына келсе, ТОП-10дагы орду жоголбойт
+      const at = v === true ? (a.correctAt || (t.type === 'word' ? new Date() : s.updatedAt)) : a.correctAt || null;
+      if (a.isCorrect !== v || String(a.correctAt) !== String(at)) { a.isCorrect = v; a.correctAt = at; changed = true; }
     }
     const score = scoreOf(s.answers);
     if (changed || score !== s.score || s.isModified('answers')) {
@@ -402,7 +588,11 @@ admin.patch('/submissions/:id', catchAsync(async (req, res, next) => {
   if (marks && typeof marks === 'object') {
     for (const a of sub.answers) {
       const m = marks[String(a.taskId)];
-      if (m === true || m === false || m === null) a.isCorrect = m;
+      if (m === true || m === false || m === null) {
+        // Админ «Туура» десе — убактысы иш жөнөтүлгөн убакыт (мурда туура болсо — эскиси калат)
+        a.correctAt = m === true ? (a.isCorrect === true && a.correctAt ? a.correctAt : sub.updatedAt) : null;
+        a.isCorrect = m;
+      }
     }
     sub.markModified('answers');
   }
@@ -410,6 +600,22 @@ admin.patch('/submissions/:id', catchAsync(async (req, res, next) => {
   // Админдин текшерүүсү баланын иши жаңыланган убакытты өзгөртпөйт
   await sub.save({ timestamps: false });
   res.json({ success: true, data: { _id: sub._id, status: sub.status, adminNote: sub.adminNote, answers: sub.answers, score: sub.score } });
+}));
+
+// Ишти биротоло өчүрүү: иш, ага басылган лайктар жана Cloudinary'деги сүрөт. Кайра калыбына келбейт.
+// Өчүрүлгөндөн кийин бала ишин кайра жөнөтө алат
+admin.delete('/submissions/:id', catchAsync(async (req, res) => {
+  const sub = await byId(ZukkoSubmission, req.params.id);
+  await ZukkoLike.deleteMany({ submission: sub._id });
+  await sub.deleteOne();
+  if (sub.photoUrl) await upload.destroyCloud(sub.photoUrl);
+  res.json({ success: true });
+}));
+
+// Жеңүүчүлөр (толук аты, телефону, туура сөз)
+admin.get('/issues/:id/leaders', catchAsync(async (req, res) => {
+  const issue = await byId(ZukkoIssue, req.params.id);
+  res.json({ success: true, data: await leadersOf(issue, true) });
 }));
 
 router.use('/admin', admin);

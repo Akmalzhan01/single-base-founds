@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Check, Heart, Inbox, ListChecks, PencilLine, Plus, Star, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Copy, Download, Heart, Inbox, KeyRound, ListChecks, PencilLine, Plus, Star, Trash2, Trophy, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useLoad } from '../../lib/useLoad';
 import { fmtDateTime, fmtPhone, toLocalInput } from '../../lib/format';
@@ -27,7 +27,10 @@ const zApi = (path, opts) => api(`/zukko/admin${path}`, opts);
 
 let keySeq = 0;
 const newKey = () => `z${++keySeq}`;
-const blankTask = (type) => ({ key: newKey(), type, question: '', options: type === 'choice' ? ['', '', ''] : [], correctIndex: null });
+const blankTask = (type) => ({ key: newKey(), type, question: '', options: type === 'choice' ? ['', '', ''] : [], correctIndex: null, answer: '', maxAttempts: 5 });
+const TASK_TYPES = [['choice', 'Варианттуу'], ['text', 'Эркин жооп'], ['word', 'Сөз жооп']];
+const pad2 = (n) => String(n).padStart(2, '0');
+const fmtSec = (d) => (d ? `${fmtDateTime(d)}:${pad2(new Date(d).getSeconds())}` : '');
 
 // ---------- Сандардын тизмеси ----------
 export function ZukkoIssues() {
@@ -97,7 +100,7 @@ function TaskCard({ task, index, count, onChange, onRemove, onMove }) {
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold tnum">{index + 1}.</span>
         <div className="flex rounded-full bg-wool p-1 text-sm font-semibold" role="radiogroup" aria-label="Тапшырманын түрү">
-          {[['choice', 'Варианттуу'], ['text', 'Эркин жооп']].map(([k, label]) => (
+          {TASK_TYPES.map(([k, label]) => (
             <button
               key={k} type="button" role="radio" aria-checked={task.type === k}
               onClick={() => onChange({ ...task, type: k, options: k === 'choice' && !task.options.length ? ['', '', ''] : task.options })}
@@ -137,6 +140,18 @@ function TaskCard({ task, index, count, onChange, onRemove, onMove }) {
             {task.correctIndex === null && <span className="text-sm text-saffron-dark">Туура жооп белгиленбесе, бул тапшырманы өзүңүз текшересиз</span>}
           </div>
         </>
+      ) : task.type === 'word' ? (
+        <>
+          <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_150px]">
+            <Field label="Туура сөз" hint="Балага көрүнбөйт. Чоң-кичине тамга, тыныш белгилер жана боштуктар эсепке алынбайт">
+              <input className="input font-semibold tracking-wide uppercase" maxLength={200} placeholder="Мисалы: БИЛИМДОН" value={task.answer || ''} onChange={(e) => onChange({ ...task, answer: e.target.value })} />
+            </Field>
+            <Field label="Аракет саны" hint="1ден 20га чейин">
+              <input type="number" min="1" max="20" className="input tnum" value={task.maxAttempts ?? 5} onChange={(e) => onChange({ ...task, maxAttempts: e.target.value })} />
+            </Field>
+          </div>
+          <p className="mt-2 text-sm text-muted">Бала сөздү жазып «Текшерүү» басат — туура же ката экени ошол замат чыгат. Биринчи тапкан 10 бала «Жеңүүчүлөр» тизмесине кирет.</p>
+        </>
       ) : (
         <p className="mt-2 text-sm text-muted">Бала өз сөзү менен жазат. Жоопторду «Балдардын иштери» бөлүмүндө туура же ката деп белгилейсиз.</p>
       )}
@@ -156,9 +171,15 @@ const toServer = (f) => ({
   coverUrl: f.coverUrl,
   coloringUrl: f.coloringUrl,
   coloringEnabled: f.coloringEnabled,
+  markersRequired: Boolean(f.markersRequired),
   status: f.status,
   deadline: f.deadline ? new Date(f.deadline).toISOString() : null,
-  tasks: f.tasks.map(({ key, ...t }) => ({ ...t, options: t.type === 'choice' ? t.options : [] })),
+  tasks: f.tasks.map(({ key, ...t }) => ({
+    ...t,
+    options: t.type === 'choice' ? t.options : [],
+    answer: t.type === 'word' ? t.answer : '',
+    maxAttempts: t.type === 'word' ? Number(t.maxAttempts) || 5 : 5,
+  })),
 });
 
 export function ZukkoIssueEdit() {
@@ -169,7 +190,7 @@ export function ZukkoIssueEdit() {
     if (!isNew) return fromServer((await zApi(`/issues/${id}`)).data);
     const list = (await zApi('/issues')).data;
     const number = list.reduce((m, i) => Math.max(m, i.number), 0) + 1;
-    return fromServer({ number, title: '', description: '', coverUrl: '', coloringUrl: '', coloringEnabled: true, status: 'draft', deadline: null, tasks: [], submissions: 0 });
+    return fromServer({ number, title: '', description: '', coverUrl: '', coloringUrl: '', coloringEnabled: true, markersRequired: false, status: 'draft', deadline: null, tasks: [], submissions: 0 });
   }, [id]);
 
   const [form, setForm] = useState(null);
@@ -269,12 +290,28 @@ export function ZukkoIssueEdit() {
           hint="Өчүрсөңүз, бул санда тапшырмалар гана болот, галерея көрсөтүлбөйт"
           checked={form.coloringEnabled} onChange={(v) => update({ coloringEnabled: v })}
         />
+        {form.coloringEnabled && (
+          <div className="grid gap-2">
+            <Toggle
+              label="Бурчтагы 4 белгини текшерүү"
+              hint="Боёмо барагынын 4 бурчунда кара белгилер (ArUco) болсо, сайт сүрөттү өзү тегиздеп, барак боюнча кесет. Бул күйгүзүлсө — белгилери көрүнбөгөн сүрөт кабыл алынбайт. Белгилер жок барак үчүн күйгүзбөңүз."
+              checked={Boolean(form.markersRequired)} onChange={(v) => update({ markersRequired: v })}
+            />
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-8 text-sm">
+              <span className="text-muted">Дизайнер үчүн (A4, белги 14 мм, четинен 8 мм):</span>
+              <a href="/zukko-markers/zukko-a4-shablon.svg" download className="inline-flex items-center gap-1 font-medium text-felt-ink"><Download className="size-4" aria-hidden />Үлгү барак</a>
+              {[['10', 'chap-yuqori', 'сол үстү'], ['11', 'ong-yuqori', 'оң үстү'], ['12', 'ong-past', 'оң асты'], ['13', 'chap-past', 'сол асты']].map(([n, f, label]) => (
+                <a key={n} href={`/zukko-markers/aruco-${n}-${f}.svg`} download className="font-medium text-felt-ink">№{n} ({label})</a>
+              ))}
+            </p>
+          </div>
+        )}
       </section>
 
       <section className="mt-6">
         <h2 className="flex items-center gap-2 text-xl"><ListChecks className="size-5" aria-hidden />Тапшырмалар ({form.tasks.length})</h2>
         <p className="mb-3 text-sm text-muted">
-          Варианттуу суроолор автоматтык текшерилет: туура жоопту сол жактагы белги менен көрсөтүңүз. Эркин жоопторду өзүңүз текшересиз.
+          Варианттуу суроолор жана сөз жооптор автоматтык текшерилет: туура жоопту сол жактагы белги менен көрсөтүңүз. Эркин жоопторду өзүңүз текшересиз.
           Туура жоопту кийин өзгөртсөңүз, келген иштер кайра текшерилет.
         </p>
         <ol className="grid gap-3">
@@ -290,6 +327,7 @@ export function ZukkoIssueEdit() {
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" className="btn btn-ghost" onClick={() => update({ tasks: [...form.tasks, blankTask('choice')] })}><Plus className="size-4" aria-hidden />Варианттуу суроо</button>
           <button type="button" className="btn btn-ghost" onClick={() => update({ tasks: [...form.tasks, blankTask('text')] })}><PencilLine className="size-4" aria-hidden />Эркин жооп</button>
+          <button type="button" className="btn btn-ghost" onClick={() => update({ tasks: [...form.tasks, blankTask('word')] })}><KeyRound className="size-4" aria-hidden />Сөз жооп (табышмак)</button>
         </div>
       </section>
 
@@ -320,6 +358,16 @@ function Answer({ task, n, answer, onMark, busy }) {
           {LETTERS[answer.choiceIndex]}) {task.options[answer.choiceIndex]}
           {verdict === false && task.correctIndex !== null && <span className="font-normal text-muted">, туурасы: {LETTERS[task.correctIndex]}) {task.options[task.correctIndex]}</span>}
         </p>
+      ) : task.type === 'word' ? (
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          <span className={`flex items-center gap-1.5 font-semibold ${verdict === true ? 'text-felt-ink' : verdict === false ? 'text-danger' : 'text-muted'}`}>
+            {verdict === true && <Check className="size-4" strokeWidth={3} aria-label="Туура" />}
+            {verdict === false && <X className="size-4" strokeWidth={3} aria-label="Ката" />}
+            {answer.text ? `«${answer.text}»` : 'аракет кылган жок'}
+          </span>
+          <span className="text-muted tnum">{answer.attempts || 0} / {task.maxAttempts || 5} аракет{verdict === true && answer.correctAt ? `, тапты ${fmtSec(answer.correctAt)}` : ''}</span>
+          {verdict !== true && <span className="text-muted">, туурасы: «{task.answer}»</span>}
+        </div>
       ) : (
         <div className="mt-1.5 flex flex-wrap items-start gap-2">
           <p className="min-w-0 flex-1 whitespace-pre-line rounded-lg bg-wool px-2.5 py-1.5 text-sm">{answer.text}</p>
@@ -345,7 +393,7 @@ function Answer({ task, n, answer, onMark, busy }) {
   );
 }
 
-function WorkCard({ work, onChange }) {
+function WorkCard({ work, onChange, onRemove }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [note, setNote] = useState(work.adminNote || '');
@@ -362,6 +410,20 @@ function WorkCard({ work, onChange }) {
     } catch (e) {
       setErr(errMsg(e));
     } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    const who = p?.name || 'баланын';
+    if (!window.confirm(`${who} — бул иш биротоло өчүрүлсүнбү?\n\nСүрөтү, жооптору жана лайктары өчөт. Кайра калыбына келбейт. Бала ишин кайра жөнөтө алат.`)) return;
+    setBusy(true);
+    setErr('');
+    try {
+      await zApi(`/submissions/${work._id}`, { method: 'DELETE' });
+      onRemove(work);
+    } catch (e) {
+      setErr(errMsg(e));
       setBusy(false);
     }
   };
@@ -420,6 +482,9 @@ function WorkCard({ work, onChange }) {
           {work.status !== 'new' && (
             <button type="button" disabled={busy} onClick={() => patch({ status: 'new' })} className="btn btn-sm btn-ghost">Кайра «жаңы» кылуу</button>
           )}
+          <button type="button" disabled={busy} onClick={remove} className="btn btn-sm btn-ghost ml-auto text-danger">
+            <Trash2 className="size-4" aria-hidden />Өчүрүү
+          </button>
           {busy && <Spinner />}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -437,6 +502,93 @@ function WorkCard({ work, onChange }) {
   );
 }
 
+// Кийинки сан үчүн жеңүүчүлөр: сыр сөз ТОП-10 жана лайк ТОП-3 (толук аты жана телефону менен)
+const winnersText = (issue, data) => {
+  const lines = [`«Зукко» ${issue ? `№${issue.number}` : ''} — ғолиблар`.replace('  ', ' '), ''];
+  const who = (r) => `${r.name}${r.age ? `, ${r.age} ёш` : ''}`;
+  data.word.forEach((w) => {
+    lines.push(`Сирли сўз: «${String(w.answer || '').toUpperCase()}»`);
+    if (w.top.length) {
+      lines.push('Сирли сўзни биринчи топганлар:');
+      w.top.forEach((r) => lines.push(`${r.place}. ${who(r)}`));
+      lines.push(`Жами ${w.totalCorrect} та бола тўғри топди. Барчага раҳмат!`);
+    } else {
+      lines.push('Бу сафар ҳеч ким топмади.');
+    }
+    lines.push('');
+  });
+  if (data.likes.length) {
+    lines.push('Энг кўп лайк олган бўямалар:');
+    data.likes.forEach((l) => lines.push(`${l.place}. ${who(l)} — ${l.likesCount} лайк`));
+    lines.push('');
+  }
+  lines.push('Табриклаймиз! Кейинги сонда яна учрашамиз!');
+  return lines.join('\n');
+};
+
+function Winners({ issueId, issue, refresh }) {
+  const { data, error, reload } = useLoad(() => zApi(`/issues/${issueId}/leaders`).then((r) => r.data), [issueId, refresh]);
+  const [copied, setCopied] = useState(false);
+  if (error) return <div className="mb-5"><ErrorBox text={errMsg(error)} onRetry={reload} retryLabel="Кайра жүктөө" /></div>;
+  if (!data || (!data.word.length && !data.likes.length)) return null;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(winnersText(issue, data));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      window.prompt('Текстти көчүрүп алыңыз:', winnersText(issue, data));
+    }
+  };
+  const Row = ({ r, extra }) => (
+    <li className="grid grid-cols-[2rem_1fr_auto] items-center gap-2 py-1.5 text-sm">
+      <span className={`grid size-7 place-items-center rounded-full font-bold tnum ${r.place === 1 ? 'bg-sun text-pine' : r.place <= 3 ? 'bg-sun-tint text-saffron-dark' : 'bg-wool text-muted'}`}>{r.place}</span>
+      <span className="min-w-0">
+        <span className="font-semibold">{r.fullName}</span>{r.age ? <span className="text-muted">, {r.age} жаш</span> : null}
+        <span className="block text-muted tnum">{fmtPhone(r.phone)}</span>
+      </span>
+      <span className="text-right text-muted tnum">{extra}</span>
+    </li>
+  );
+  return (
+    <section className="panel mb-5 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-lg"><Trophy className="size-5 text-saffron-dark" aria-hidden />Кийинки санга: жеңүүчүлөр</h2>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={copy}>
+          {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}{copied ? 'Көчүрүлдү' : 'Журнал үчүн текстти көчүрүү'}
+        </button>
+      </div>
+      <p className="mt-1 text-sm text-muted">Журнал үчүн текст өзбекче даярдалат. Четке кагылган иштер эсепке кирбейт.</p>
+      <div className="mt-3 grid gap-4 lg:grid-cols-2">
+        {data.word.map((w) => (
+          <div key={w.taskId}>
+            <h3 className="font-semibold">Сыр сөз «{w.answer}» — ТОП-10</h3>
+            <p className="text-sm text-muted">Баары {w.totalCorrect} бала тапты</p>
+            {w.top.length
+              ? <ol className="mt-1 divide-y divide-line">{w.top.map((r) => <Row key={r.place} r={r} extra={fmtSec(r.at)} />)}</ol>
+              : <p className="mt-2 text-sm text-muted">Азырынча эч ким таба элек.</p>}
+          </div>
+        ))}
+        <div>
+          <h3 className="font-semibold">Эң көп лайк — ТОП-3</h3>
+          {data.likes.length ? (
+            <ol className="mt-1 divide-y divide-line">
+              {data.likes.map((l) => (
+                <Row key={l.submissionId} r={l} extra={(
+                  <span className="flex items-center gap-2">
+                    <span className="flex items-center gap-1 font-semibold text-berry-dark"><Heart className="size-4 fill-current" aria-hidden />{l.likesCount}</span>
+                    <a href={l.photoUrl} target="_blank" rel="noreferrer"><img src={l.photoUrl} alt="" className="size-11 rounded-lg border border-line object-cover" /></a>
+                  </span>
+                )} />
+              ))}
+            </ol>
+          ) : <p className="mt-2 text-sm text-muted">Азырынча лайктар жок.</p>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function ZukkoWorks() {
   const [params, setParams] = useSearchParams();
   const issue = params.get('issue') || '';
@@ -447,6 +599,7 @@ export function ZukkoWorks() {
   const [meta, setMeta] = useState({ pages: 1, total: 0, counts: {} });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [winnersKey, setWinnersKey] = useState(0); // иш өчсө же абалы өзгөрсө — жеңүүчүлөр кайра эсептелет
 
   const load = async (p, append) => {
     setBusy(true);
@@ -491,6 +644,7 @@ export function ZukkoWorks() {
           </button>
         ))}
       </div>
+      {issue && <Winners key={issue} issueId={issue} refresh={winnersKey} issue={issues.data?.find((i) => i._id === issue)} />}
       {error && <ErrorBox text={errMsg(error)} onRetry={() => load(1, false)} retryLabel="Кайра жүктөө" />}
       {!items && !error && <Loading />}
       {items && !items.length && <p className="panel p-6 text-muted">Бул тандоо боюнча иштер жок.</p>}
@@ -501,8 +655,13 @@ export function ZukkoWorks() {
               // Абалы өзгөрсө — үстүндөгү сандар да ошол замат жаңыланат
               if (next.status !== w.status) {
                 setMeta((m) => ({ ...m, counts: { ...m.counts, [w.status]: Math.max(0, (m.counts[w.status] || 0) - 1), [next.status]: (m.counts[next.status] || 0) + 1 } }));
+                setWinnersKey((k) => k + 1);
               }
               setItems((list) => list.map((x) => (x._id === next._id ? next : x)));
+            }} onRemove={(gone) => {
+              setMeta((m) => ({ ...m, total: Math.max(0, m.total - 1), counts: { ...m.counts, [gone.status]: Math.max(0, (m.counts[gone.status] || 0) - 1) } }));
+              setItems((list) => list.filter((x) => x._id !== gone._id));
+              setWinnersKey((k) => k + 1);
             }} />
           ))}
         </ul>

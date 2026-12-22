@@ -44,4 +44,22 @@ const toCloud = (file, { folder = 'meldesh', width = 1400 } = {}) => {
   });
 };
 
-module.exports = { single, photo, toCloud };
+// Cloudinary'деги сүрөттү өчүрөт (URL'ден public_id табат). Биздин булуттагы сүрөт эмес болсо — тийбейт.
+// Ката болсо ыргытпайт: иш базадан баары бир өчүрүлөт
+const destroyCloud = async (url) => {
+  const cloud = process.env.CLOUDINARY_CLOUD_NAME;
+  const m = /^https?:\/\/res\.cloudinary\.com\/([^/]+)\/image\/upload\/(.+)$/i.exec(String(url || ''));
+  if (!cloud || !m || m[1] !== cloud) return false;
+  const parts = m[2].split('/');
+  const v = parts.findIndex((x) => /^v\d+$/.test(x));
+  const publicId = (v >= 0 ? parts.slice(v + 1) : parts).join('/').replace(/\.[a-z0-9]+$/i, '');
+  if (!publicId) return false;
+  try {
+    const r = await cloudinary.uploader.destroy(publicId, { resource_type: 'image' });
+    return r?.result === 'ok';
+  } catch {
+    return false;
+  }
+};
+
+module.exports = { single, photo, toCloud, destroyCloud };
