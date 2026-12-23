@@ -85,6 +85,9 @@ export const STATUS = {
   archived: { label: 'Архивде', tone: 'done' },
 };
 
+// Суроолордун саны тилдер боюнча: «50 суроо», эки тилде болсо — «50 кыргызча, 48 өзбекче суроо»
+export const questionsLabel = ({ ky = 0, uz = 0 } = {}) => (ky && uz ? `${ky} кыргызча, ${uz} өзбекче суроо` : `${ky || uz} суроо`);
+
 export const errMsg = (err) => (err?.message === 'network' ? 'Интернет байланышы жок' : err?.message || 'Ката');
 
 // Сүрөт: файл жүктөө (Cloudinary) же шилтеме коюу, алдын ала көрүү жана алып салуу

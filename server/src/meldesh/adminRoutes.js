@@ -105,9 +105,9 @@ router.get('/stats', catchAsync(async (req, res) => {
     perDay(Participant, 'createdAt', {}, since),
     perDay(Attempt, 'finishedAt', { status: 'finished' }, since),
     Stage.find({ published: true, startsAt: { $lte: now }, endsAt: { $gte: now } })
-      .populate('contest', 'title status').select('title order contest startsAt endsAt durationMinutes questions._id').sort({ endsAt: 1 }).lean(),
+      .populate('contest', 'title status').select('title order contest startsAt endsAt durationMinutes questions.text questions.textUz questions.points').sort({ endsAt: 1 }).lean(),
     Stage.find({ published: true, startsAt: { $gt: now, $lte: soon } })
-      .populate('contest', 'title status').select('title order contest startsAt endsAt durationMinutes questions._id').sort({ startsAt: 1 }).limit(6).lean(),
+      .populate('contest', 'title status').select('title order contest startsAt endsAt durationMinutes questions.text questions.textUz questions.points').sort({ startsAt: 1 }).limit(6).lean(),
     Attempt.find({ status: 'finished' }).sort({ finishedAt: -1 }).limit(8)
       .populate('participant', 'firstName lastName').populate('contest', 'title').populate('stage', 'title order')
       .select('participant contest stage score maxScore correctCount questionIds durationMs finishedAt').lean(),
@@ -143,7 +143,7 @@ router.get('/stats', catchAsync(async (req, res) => {
       _id: s._id, title: s.title?.ky, order: s.order,
       contest: { _id: s.contest?._id, title: s.contest?.title?.ky || '—' },
       startsAt: s.startsAt, endsAt: s.endsAt, durationMinutes: s.durationMinutes,
-      questionCount: s.questions?.length || 0,
+      questionCounts: svc.questionStats(s.questions).questionCounts,
       registered: reg.get(String(s.contest?._id)) || 0,
       started: x.started || 0, finished: x.finished || 0, active: x.active || 0,
       avgPct: x.avg == null ? null : Math.round(x.avg * 100),
@@ -259,8 +259,7 @@ router.get('/contests/:id', catchAsync(async (req, res) => {
       stages: stages.map(({ questions, ...s }) => ({
         ...s,
         phase: svc.stagePhase(s),
-        questionCount: questions.length,
-        maxScore: questions.reduce((m, q) => m + q.points, 0),
+        ...svc.questionStats(questions),
         attempts: cnt.get(String(s._id))?.total || 0,
         finished: cnt.get(String(s._id))?.finished || 0,
       })),
@@ -340,21 +339,29 @@ const stageIn = (body, existing) => {
       for (const o of q.options) known.add(String(o._id));
     }
     const keepId = (id) => (id && known.has(String(id)) ? { _id: id } : {});
-    data.questions = body.questions.slice(0, 500).map((q, i) => {
+    // Ар бир суроо бир тилге таандык (q.lang): кыргызча текст text'ке, өзбекчеси textUz'ка жазылат
+    const seq = { ky: 0, uz: 0 };
+    data.questions = body.questions.slice(0, 1000).map((q) => {
+      const lang = q.lang === 'uz' || (!q.lang && !str(q.text) && str(q.textUz)) ? 'uz' : 'ky';
+      const texts = (o, max) => ({
+        text: q.lang === 'uz' ? '' : str(o.text, max),
+        textUz: q.lang === 'ky' ? '' : str(o.textUz, max),
+      });
+      seq[lang] += 1;
+      const no = `${lang === 'uz' ? 'Өзбекче' : 'Кыргызча'} ${seq[lang]}`;
+      const own = texts(q, 4000);
       const options = (Array.isArray(q.options) ? q.options : [])
-        .map((o) => ({ ...keepId(o._id), text: str(o.text, 1000), textUz: str(o.textUz, 1000), correct: Boolean(o.correct) }))
+        .map((o) => ({ ...keepId(o._id), ...texts(o, 1000), correct: Boolean(o.correct) }))
         .filter((o) => o.text || o.textUz);
-      // Кыргызча же өзбекча — бирөө милдеттүү (экинчиси бош болсо, ошол тилде да ушул көрсөтүлөт)
-      if (!str(q.text) && !str(q.textUz)) throw new AppError(`${i + 1}-суроонун тексти бош`, 400);
-      if (options.length < 2) throw new AppError(`${i + 1}-суроодо кеминде 2 жооп болушу керек`, 400);
-      if (options.length > 10) throw new AppError(`${i + 1}-суроодо 10дон ашык жооп`, 400);
-      if (!options.some((o) => o.correct)) throw new AppError(`${i + 1}-суроодо туура жооп белгиленген эмес`, 400);
+      if (!own.text && !own.textUz) throw new AppError(`${no}-суроонун тексти бош`, 400);
+      if (options.length < 2) throw new AppError(`${no}-суроодо кеминде 2 жооп болушу керек`, 400);
+      if (options.length > 10) throw new AppError(`${no}-суроодо 10дон ашык жооп`, 400);
+      if (!options.some((o) => o.correct)) throw new AppError(`${no}-суроодо туура жооп белгиленген эмес`, 400);
       const points = Number(q.points);
       const secs = Math.floor(Number(q.seconds) || 0);
       return {
         ...keepId(q._id),
-        text: str(q.text, 4000),
-        textUz: str(q.textUz, 4000),
+        ...own,
         image: imageUrl(q.image),
         points: Number.isFinite(points) ? Math.min(10000, Math.max(0, Math.round(points))) : 1,
         seconds: secs > 0 ? Math.min(600, Math.max(5, secs)) : 0, // 0 — этаптын жалпы убактысы
@@ -363,7 +370,8 @@ const stageIn = (body, existing) => {
     });
   }
   const qs = data.questions || existing?.questions || [];
-  const total = qs.reduce((n, q) => n + (q.seconds > 0 ? q.seconds : data.secondsPerQuestion), 0);
+  // Эки тилдин узунураагы боюнча
+  const total = Math.max(...svc.LANGS.map((l) => svc.totalSeconds(data, svc.questionsFor({ questions: qs }, l))));
   data.durationMinutes = Math.min(600, Math.max(1, Math.ceil(total / 60)));
   return data;
 };
@@ -614,7 +622,7 @@ router.get('/participants/:id/detail', catchAsync(async (req, res) => {
   const [contests, stages] = await Promise.all([
     Contest.find({ _id: { $in: contestIds } }).lean(),
     Stage.find({ contest: { $in: contestIds } })
-      .select('contest order title startsAt endsAt durationMinutes published questions._id questions.points').lean(),
+      .select('contest order title startsAt endsAt durationMinutes published questions.text questions.textUz questions.points').lean(),
   ]);
   await svc.finalizeExpired(stages.map((s) => s._id)); // убактысы бүткөн аракеттер жыйынтыкталат
   const attempts = await Attempt.find({ participant: p._id }).lean();
@@ -659,8 +667,7 @@ router.get('/participants/:id/detail', catchAsync(async (req, res) => {
         phase: svc.stagePhase(s),
         published: s.published,
         durationMinutes: s.durationMinutes,
-        questionCount: s.questions.length,
-        maxScore: s.questions.reduce((n, q) => n + (q.points || 0), 0),
+        ...svc.questionStats(s.questions),
         attempt,
       });
     }

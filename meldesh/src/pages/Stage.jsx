@@ -69,6 +69,9 @@ function Intro({ data, onStarted, onRefresh }) {
   const s = data.stage;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // Тест кайсы тилде болорун бала баштаганга чейин билсин: баштагандан кийин тил алмашпайт
+  const langs = s.questionLangs || [];
+  const langNote = langs.length > 1 ? t('quiz.langBoth') : langs.length && !langs.includes(lang) ? t('quiz.langOther') : '';
   const start = async () => {
     setBusy(true);
     setError('');
@@ -111,6 +114,7 @@ function Intro({ data, onStarted, onRefresh }) {
 
         <div className="mt-6 grid gap-3">
           <FormError text={error} />
+          {data.canStart && langNote && <p className="rounded-[20px] bg-sky-tint px-4 py-3 text-center font-bold text-pine">{langNote}</p>}
           {data.canStart ? (
             <button type="button" className="btn btn-sun w-full text-[1.2rem]" onClick={start} disabled={busy}>
               {busy && <Spinner />}{t('quiz.start')}
@@ -442,7 +446,7 @@ export default function Stage() {
   const { me } = useAuth();
   const { data, error, loading, reload, setData } = useLoad(
     () => (me ? api(`/stages/${id}/attempt`, { lang }).then((r) => r.data) : Promise.resolve(null)),
-    [id, me?._id]
+    [id, me?._id, lang] // ар бир тилдин өз суроолору бар
   );
 
   if (me === undefined || (loading && !data)) return <Shell><Loading /></Shell>;

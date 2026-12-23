@@ -6,7 +6,7 @@ import { useLoad } from '../../lib/useLoad';
 import { fmtClock, fmtDate, fmtPhone, fmtShort } from '../../lib/format';
 import { ErrorBox, Field, FormError, Loading, Pill, Spinner } from '../../components/ui';
 import { Coin } from '../../components/Coin';
-import { AgeFilter, I18nField, ImageInput, PHASE, PageHead, Toggle, errMsg } from './adminUi';
+import { AgeFilter, I18nField, ImageInput, PHASE, PageHead, Toggle, errMsg, questionsLabel } from './adminUi';
 
 const EMPTY = { title: { ky: '', uz: '' }, description: { ky: '', uz: '' }, image: '', status: 'draft', registrationOpen: true, ageMin: 0, ageMax: 0, groupByAge: true, certificates: true };
 
@@ -95,7 +95,7 @@ function StagesTab({ contest }) {
                 <span>
                   <span className="block font-semibold">{s.order}-этап: {s.title.ky}</span>
                   <span className="block text-sm text-muted tnum">
-                    {fmtShort(s.startsAt)} — {fmtShort(s.endsAt)}, {s.durationMinutes} мүн, {s.questionCount} суроо, {s.maxScore} тыйын
+                    {fmtShort(s.startsAt)} — {fmtShort(s.endsAt)}, {s.durationMinutes} мүн, {questionsLabel(s.questionCounts)}, {s.maxScore} тыйын
                   </span>
                   <span className="block text-sm text-muted">
                     Тапшырды: {s.finished}{s.attempts > s.finished ? `, азыр тапшырып жатат: ${s.attempts - s.finished}` : ''}

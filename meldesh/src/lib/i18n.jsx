@@ -46,7 +46,7 @@ export function LangProvider({ children }) {
     navigate(path + search, { replace: true });
   }, [rest, search, navigate]);
 
-  // Суроо/жооптун тексти: { text (кыргызча), textUz } — тандалган тилде, бош болсо экинчиси
+  // Суроо/жооптун тексти: { text (кыргызча), textUz } — тандалган тилде, бош болсо экинчиси (ар бир суроо бир тилде гана жазылат)
   const tx = useCallback((o) => (lang === 'uz' ? o?.textUz || o?.text : o?.text || o?.textUz) || '', [lang]);
 
   const value = useMemo(() => ({ lang, t, tx, to, errText, setLang, rest }), [lang, t, tx, to, errText, setLang, rest]);

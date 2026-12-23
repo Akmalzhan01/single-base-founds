@@ -103,10 +103,28 @@ const finalize = async (attempt, stage, now = new Date()) => {
   return attempt;
 };
 
+// ---- Суроолордун тили ----
+// Кыргызча жана өзбекче суроолор — эки өзүнчө тизме. Бала тестти кайсы тилде баштаса, ошол тизме чыгат
+const inLang = (q, lang) => Boolean(lang === 'uz' ? q.textUz : q.text);
+const questionLangs = (questions) => LANGS.filter((l) => questions.some((q) => inLang(q, l)));
+// Бул тилде суроо кошула элек болсо — экинчи тилдегилери
+const questionsFor = (stage, lang) => {
+  const own = stage.questions.filter((q) => inLang(q, lang));
+  return own.length ? own : stage.questions.slice();
+};
+// Админ үчүн: ар бир тилде канча суроо, эң көп тыйын
+const questionStats = (questions = []) => {
+  const lists = LANGS.map((l) => questions.filter((q) => inLang(q, l)));
+  return {
+    questionCounts: Object.fromEntries(LANGS.map((l, i) => [l, lists[i].length])),
+    maxScore: Math.max(...lists.map((qs) => qs.reduce((n, q) => n + (q.points || 0), 0))),
+  };
+};
+
 // ---- Суроого убакыт ----
 // Суроонун өз убактысы (сек); 0 болсо — этаптын жалпы убактысы
 const secondsOf = (stage, q) => (q && q.seconds > 0 ? q.seconds : stage.secondsPerQuestion || 30);
-const totalSeconds = (stage) => stage.questions.reduce((n, q) => n + secondsOf(stage, q), 0);
+const totalSeconds = (stage, questions) => questions.reduce((n, q) => n + secondsOf(stage, q), 0);
 const questionOf = (stage, qid) => stage.questions.find((q) => String(q._id) === String(qid));
 
 // index-суроо startedAt'та ачылса, качан бүтөт (мс). Жалпы мөөнөттөн ашпайт
@@ -328,22 +346,28 @@ const publicContest = (c, lang) => ({
   certificates: c.certificates !== false,
 });
 
-const publicStage = (s, lang) => ({
-  _id: s._id,
-  order: s.order,
-  title: pick(s.title, lang),
-  description: pick(s.description, lang),
-  startsAt: s.startsAt,
-  endsAt: s.endsAt,
-  durationMinutes: Math.max(1, Math.ceil(totalSeconds(s) / 60)),
-  secondsPerQuestion: s.secondsPerQuestion || 30,
-  totalSeconds: totalSeconds(s),
-  questionCount: s.questions.length,
-  maxScore: s.questions.reduce((sum, q) => sum + q.points, 0),
-  advanceTop: s.advanceTop,
-  answersMode: 'end',
-  phase: stagePhase(s),
-});
+// attempt берилсе — ошол аракеттин суроолору боюнча (тест башталганда тили бекийт)
+const publicStage = (s, lang, attempt) => {
+  const questions = attempt ? attempt.questionIds.map((id) => questionOf(s, id)).filter(Boolean) : questionsFor(s, lang);
+  const seconds = totalSeconds(s, questions);
+  return {
+    _id: s._id,
+    order: s.order,
+    title: pick(s.title, lang),
+    description: pick(s.description, lang),
+    startsAt: s.startsAt,
+    endsAt: s.endsAt,
+    durationMinutes: Math.max(1, Math.ceil(seconds / 60)),
+    secondsPerQuestion: s.secondsPerQuestion || 30,
+    totalSeconds: seconds,
+    questionCount: questions.length,
+    maxScore: questions.reduce((sum, q) => sum + q.points, 0),
+    questionLangs: questionLangs(s.questions), // кайсы тилдерде суроо бар
+    advanceTop: s.advanceTop,
+    answersMode: 'end',
+    phase: stagePhase(s),
+  };
+};
 
 // Тест учурунда: туура жооптор ЖОК
 const attemptQuestions = (attempt, stage) => {
@@ -398,6 +422,8 @@ module.exports = {
   STEP_GRACE_MS,
   secondsOf,
   totalSeconds,
+  questionsFor,
+  questionStats,
   questionEndAt,
   syncAttempt,
   stepAttempt,

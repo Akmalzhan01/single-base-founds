@@ -63,8 +63,8 @@ const contestSchema = new Schema({
   certificates: { type: Boolean, default: true },
 }, { timestamps: true });
 
-// Суроо жана жооптор эки тилде: text — кыргызча, textUz — өзбекча (кирилл).
-// Бирөө гана толтурулса, экинчи тилде да ошол көрсөтүлөт (бирөө милдеттүү — adminRoutes.stageIn)
+// Ар бир тилдин өз суроолору бар: text толтурулган суроо — кыргызча тизмеде,
+// textUz толтурулган суроо — өзбекче тизмеде (кирилл). Бөлүү — service.questionsFor
 const optionSchema = new Schema({
   text: { type: String, trim: true, default: '', maxlength: 1000 },
   textUz: { type: String, trim: true, default: '', maxlength: 1000 },

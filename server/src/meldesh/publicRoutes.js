@@ -383,7 +383,7 @@ const coinsOf = async (attempt) => {
 
 const attemptView = async (attempt, stage, contest, lang) => {
   const base = {
-    stage: svc.publicStage(stage, lang),
+    stage: svc.publicStage(stage, lang, attempt),
     contest: { _id: contest._id, title: svc.pick(contest.title, lang) },
     status: attempt.status,
     startedAt: attempt.startedAt,
@@ -453,7 +453,9 @@ router.post('/stages/:id/start', auth.requireParticipant, catchAsync(async (req,
     if (!stage.questions.length) return next(new AppError('no_questions', 400));
     const now = new Date();
     const seed = Math.floor(Math.random() * 2 ** 31);
-    const ids = stage.questions.map((q) => q._id);
+    // Бала сайтты кайсы тилде ачып турса, ошол тилдин суроолору берилет жана тест бүткүчө өзгөрбөйт
+    const questions = svc.questionsFor(stage, langOf(req));
+    const ids = questions.map((q) => q._id);
     try {
       attempt = await Attempt.create({
         participant: req.participant._id,
@@ -467,7 +469,7 @@ router.post('/stages/:id/start', auth.requireParticipant, catchAsync(async (req,
         questionStartedAt: now,
         // Жалпы мөөнөт = суроолордун убактысынын суммасы (+ тармак үчүн запас), этап жабылгандан ашпайт
         deadline: new Date(Math.min(
-          now.getTime() + svc.totalSeconds(stage) * 1000 + ids.length * svc.STEP_GRACE_MS + 5000,
+          now.getTime() + svc.totalSeconds(stage, questions) * 1000 + ids.length * svc.STEP_GRACE_MS + 5000,
           stage.endsAt.getTime(),
         )),
       });
@@ -522,7 +524,7 @@ router.get('/stages/:id/review', auth.requireParticipant, catchAsync(async (req,
   res.json({
     success: true,
     data: {
-      stage: svc.publicStage(stage, lang),
+      stage: svc.publicStage(stage, lang, attempt),
       contest: { _id: contest._id, title: svc.pick(contest.title, lang) },
       result: { score: attempt.score, maxScore: attempt.maxScore, correctCount: attempt.correctCount, total: attempt.questionIds.length, durationMs: attempt.durationMs },
       questions: attempt.questionIds.map((qid) => byId.get(String(qid))).filter(Boolean).map((q) => ({

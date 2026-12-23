@@ -7,7 +7,7 @@ import { useNow } from '../../lib/clock';
 import { MONTHS, fmtClock, fmtShort } from '../../lib/format';
 import { Coin } from '../../components/Coin';
 import { ErrorBox, Loading } from '../../components/ui';
-import { PageHead, errMsg } from './adminUi';
+import { PageHead, errMsg, questionsLabel } from './adminUi';
 
 const WEEKDAYS = ['жекшемби', 'дүйшөмбү', 'шейшемби', 'шаршемби', 'бейшемби', 'жума', 'ишемби'];
 const num = (n) => Number(n || 0).toLocaleString('ru-RU');
@@ -265,7 +265,7 @@ export default function Dashboard() {
                       <p className="font-medium">{s.order}-этап: {s.title}</p>
                       <p className="mt-0.5 text-sm text-muted tnum">
                         {fmtShort(s.startsAt)}, <span className="font-semibold text-ink">{span(new Date(s.startsAt) - now)}</span> калды.
-                        {' '}{s.registered} катталган, {s.questionCount} суроо
+                        {' '}{s.registered} катталган, {questionsLabel(s.questionCounts)}
                       </p>
                     </Link>
                   </li>
