@@ -85,6 +85,8 @@ export default function Review() {
   if (me === undefined || (loading && !data)) return <Loading />;
   if (!me) return <Navigate to={`${to('/login')}?next=${encodeURIComponent(to(`/stage/${id}/review`))}`} replace />;
   if (error) return <div className="wrap py-10"><ErrorBox text={errText(error)} /></div>;
+  // Барак түз ачылганда: бала таанылды, бирок жооптор али келе элек
+  if (!data) return <Loading />;
 
   const r = data.result;
   return (

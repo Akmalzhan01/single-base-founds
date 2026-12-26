@@ -30,16 +30,16 @@ export default function BirthDatePicker({ value, onChange, label }) {
   return (
     <fieldset className="field">
       <legend className="mb-1.5 text-[.95rem] font-extrabold">{label}</legend>
-      <div className="grid grid-cols-[4.4rem_1fr_6.6rem] gap-2">
-        <select className="input tnum" aria-label={t('auth.day')} required value={parts.d} onChange={(e) => update({ d: e.target.value })}>
+      <div className="grid grid-cols-2 min-[350px]:grid-cols-[5rem_1fr_5.9rem] gap-2">
+        <select className="input tnum pr-1.5 pl-2.5" aria-label={t('auth.day')} required value={parts.d} onChange={(e) => update({ d: e.target.value })}>
           <option value="" disabled>{t('auth.day')}</option>
           {Array.from({ length: days }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d}</option>)}
         </select>
-        <select className="input" aria-label={t('auth.month')} required value={parts.m} onChange={(e) => update({ m: e.target.value })}>
+        <select className="input pr-1.5 pl-2.5" aria-label={t('auth.month')} required value={parts.m} onChange={(e) => update({ m: e.target.value })}>
           <option value="" disabled>{t('auth.month')}</option>
           {MONTHS.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}
         </select>
-        <select className="input tnum" aria-label={t('auth.year')} required value={parts.y} onChange={(e) => update({ y: e.target.value })}>
+        <select className="input tnum pr-1.5 pl-2.5" aria-label={t('auth.year')} required value={parts.y} onChange={(e) => update({ y: e.target.value })}>
           <option value="" disabled>{t('auth.year')}</option>
           {YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
         </select>
