@@ -1,0 +1,25 @@
+{
+  "name": "meldesh-video",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "node tools/render.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource/nunito": "^6.0.0",
+    "@remotion/cli": "^4.0.551",
+    "@remotion/paths": "^4.0.551",
+    "qrcode-generator": "^2.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.551",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2"
+  }
+}
